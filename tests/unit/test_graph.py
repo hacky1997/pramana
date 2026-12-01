@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from legal_rag.agent.answer import NOT_FOUND, UNVERIFIED_MSG, check_citations
+from legal_rag.agent.answer import NOT_FOUND, UNAVAILABLE_MSG, UNVERIFIED_MSG, check_citations
 from legal_rag.agent.graph import create_agentic_rag_graph, run_query
 from legal_rag.agent.state import build_initial_state
 from legal_rag.llm.prompts import load_prompt_templates
@@ -154,3 +154,11 @@ def test_llm_call_budget_is_enforced(collection, scripted):
     assert "budget" in final["budget_note"]
     assert final["generation"]
     assert len(p.calls) == final["usage"]["llm_calls"]
+
+
+def test_llm_outage_is_not_reported_as_not_found(collection, scripted):
+    scripted(fail_all=True)
+    final = _run(make_settings(), collection, "Compare force majeure and frustration of purpose")
+    assert final["path"] == "agent"
+    assert final["generation"] == UNAVAILABLE_MSG  # not "Not found in the provided documents."
+    assert final["verdict"] == "unverified" and final["error"]

@@ -5,15 +5,9 @@ with **cited, verified answers**. Simple questions take a cheap retrieval path; 
 multi-part questions go to a **tool-calling research agent**. Every answer cites its sources, is
 checked against them, and says so when it can't be verified.
 
-```text
-"Compare force majeure and frustration of purpose"
-  route: research agent (comparison wording)
-  🔧 search_corpus("force majeure")      → 5 results
-  🔧 search_corpus("frustration of purpose") → 5 results
-  🔧 finish(c1, c6)
-  verify: supported
-→ "Force majeure is a contractual clause … [1] Frustration of purpose is a common-law doctrine … [2]"
-```
+In the UI each answer shows the agent's live timeline - which path it took and why, each tool call
+(`search_corpus(...) → 5 results`, `finish(c1, c3)`), and the verification verdict - followed by the
+streamed answer with clickable `[n]` citations that open the source passage.
 
 ## Quickstart
 
@@ -47,7 +41,24 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if this block is edited by hand.
 
 <!-- results:start -->
-_No evaluation runs committed yet._
+**Retrieval** (no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
+
+| run | embedding model | retriever | chunks | hit@1 | hit@5 | MRR | factual hit@1 | factual hit@5 |
+|---|---|---|---|---|---|---|---|---|
+| `20261201-065710-56e7bfc-retrieval-hybrid-legalbert` | nlpaueb/legal-bert-base-uncased | hybrid | 174 | 75% | 84% | 0.80 | 54% | 71% |
+| `20261201-065716-56e7bfc-retrieval-dense-legalbert` | nlpaueb/legal-bert-base-uncased | dense | 174 | 34% | 57% | 0.44 | 0% | 21% |
+| `20261201-072542-959e9eb-retrieval-hybrid-legal-bert-base-uncased` | nlpaueb/legal-bert-base-uncased | hybrid | 176 | 70% | 84% | 0.77 | 46% | 71% |
+| `20261201-072547-959e9eb-retrieval-dense-legal-bert-base-uncased` | nlpaueb/legal-bert-base-uncased | dense | 176 | 32% | 57% | 0.45 | 0% | 21% |
+| `20261201-072601-959e9eb-retrieval-hybrid-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | hybrid | 176 | 80% | 93% | 0.85 | 62% | 88% |
+| `20261201-072607-959e9eb-retrieval-dense-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | dense | 176 | 77% | 86% | 0.81 | 58% | 75% |
+| `20261201-073409-8db5c6e-retrieval-hybrid-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | hybrid | 176 | 80% | 93% | 0.85 | 62% | 88% |
+| `20261201-073434-617ad06-retrieval-dense-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | dense | 176 | 77% | 86% | 0.81 | 58% | 75% |
+
+**Full system** (LLM in the loop; `verified` is an LLM-judged grounding check, not accuracy)
+
+| run | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) | p50 / p95 latency |
+|---|---|---|---|---|---|---|---|
+| `20261201-072510-56e7bfc-full-hybrid-legalbert-groq` | legal-bert-base-uncased | qwen/qwen3.8-27b | 54% | 73% | – | 4.8 | 35.1s / 71.2s |
 
 Each row links to a file in `evals/results/` with the git SHA, dataset hash and full settings.
 <!-- results:end -->
@@ -55,6 +66,9 @@ Each row links to a file in `evals/results/` with the git SHA, dataset hash and 
 **Read these numbers with their limits:** the dataset is 44 *deterministically derived* items
 (section lookups and case→provisions facts). It says nothing about reasoning or comparison
 quality - that needs human-annotated questions (`python -m evals.annotate`).
+The only full-system run so far is of the **previous** architecture (LegalBERT, fixed workflow);
+the end-to-end run of the current agent is pending (Groq free-tier daily token limit):
+`uv run python -m evals.run --mode full --sleep 1 && uv run python -m evals.report`.
 
 ## Development
 

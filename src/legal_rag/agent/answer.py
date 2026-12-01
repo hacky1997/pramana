@@ -28,6 +28,9 @@ Node = Callable[[AgenticRAGState], dict[str, Any]]
 NOT_FOUND = "Not found in the provided documents."
 _NOT_FOUND_RE = re.compile(r"not found in the provided (documents|context)", re.I)
 _CITE_RE = re.compile(r"\[(\d{1,2})\]")
+UNAVAILABLE_MSG = (
+    "The language model is unavailable right now, so I couldn't research this question. Please try again later."
+)
 UNVERIFIED_MSG = (
     "I couldn't produce an answer that is fully supported by the indexed documents. "
     "The closest sources are listed below."
@@ -72,6 +75,9 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
     def answer(state: AgenticRAGState) -> dict[str, Any]:
         evidence = select_evidence(state, top_n, cap)
         if not evidence:
+            if state.get("error") and not _finished_explicitly(state):
+                # Nothing was found because a call failed - don't report that as "not in the corpus".
+                return {"draft": "", "evidence": [], "verdict": "unverified"}
             return {"draft": NOT_FOUND, "evidence": [], "verdict": ""}
         context = numbered_context(evidence)
         memory = (state.get("memory_context") or "").strip()
@@ -122,7 +128,10 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
         evidence = state.get("evidence") or []
         verdict = state.get("verdict", "")
         draft = state.get("draft", "")
-        if verdict in {"unsupported", "no_citations", "bad_citations"} or (verdict == "unverified" and not draft):
+        if verdict == "unverified" and not draft and state.get("error"):
+            text = UNAVAILABLE_MSG
+            nums = list(range(1, min(len(evidence), 3) + 1))
+        elif verdict in {"unsupported", "no_citations", "bad_citations"} or (verdict == "unverified" and not draft):
             text = UNVERIFIED_MSG if evidence else NOT_FOUND
             nums = list(range(1, min(len(evidence), 3) + 1))
         elif verdict == "no_answer":

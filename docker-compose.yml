@@ -12,6 +12,7 @@ services:
       VECTOR_DB_DIR: /data/vector_db
       MEMORY_DB_PATH: /data/memory.db
       CORPUS_DIR: /app/corpus
+      AUTO_INGEST: "true"
     volumes:
       - data:/data
       - ./data/corpus:/app/corpus:ro
