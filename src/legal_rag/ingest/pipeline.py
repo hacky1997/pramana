@@ -44,7 +44,8 @@ def run_ingest(
     overlap: int = 32,
     force: bool = False,
     config: Settings | None = None,
-):
+    show_table: bool = True,
+) -> None:
     if config is None:
         config = get_settings()
 
@@ -151,6 +152,8 @@ def run_ingest(
         logger.info("Removed %d chunks from files no longer in the corpus", len(orphans))
         summary_rows.append(("(removed files)", 0, 0, len(orphans), "-"))
 
+    if not show_table:
+        return
     table = Table(title="Ingestion Summary", show_lines=True)
     for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
         table.add_column(col)

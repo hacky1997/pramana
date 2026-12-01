@@ -43,6 +43,13 @@ class RAGService:
 
     def initialize(self) -> None:
         self.config = get_settings()
+        if self.config.auto_ingest:
+            from legal_rag.ingest.pipeline import run_ingest
+
+            run_ingest(
+                self.config.chunking_strategy, self.config.chunk_size, self.config.chunk_overlap,
+                config=self.config, show_table=False,
+            )  # fmt: skip
         embedder, self.collection = open_index(self.config)
         self.embedding_model = embedder.model_name
         self.provider_name = get_provider(self.config).name

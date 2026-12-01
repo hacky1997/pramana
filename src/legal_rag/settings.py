@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     chunk_size: int = Field(256, ge=32)
     chunk_overlap: int = Field(32, ge=0)
     chunking_strategy: str = "recursive"
+    # Index the corpus at server start (idempotent: unchanged chunks are skipped). On in Docker.
+    auto_ingest: bool = False
 
     # ── Agent ─────────────────────────────────────────────────────────────
     # Fast path: query rewrites before escalating to the agent.

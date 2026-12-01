@@ -139,7 +139,7 @@ RUN = {
 
 def test_gate_passes_within_tolerance_and_fails_on_regression():
     run = copy.deepcopy(RUN)
-    run["summary"]["overall"]["hit@5"] = 0.79
+    run["summary"]["overall"]["hit@5"] = 0.76
     assert compare(run, RUN) == []
     run["summary"]["overall"]["hit@5"] = 0.70
     assert compare(run, RUN) and "hit@5" in compare(run, RUN)[0]

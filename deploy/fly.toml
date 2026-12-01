@@ -1,0 +1,36 @@
+# Fly.io: `fly launch --copy-config --config deploy/fly.toml --no-deploy`, then see deploy/DEPLOY.md
+app = "legal-rag"            # change to a globally unique name
+primary_region = "bom"       # pick the region closest to your users
+
+[build]
+  dockerfile = "../Dockerfile"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  AUTH_MODE = "api_key"      # set API_KEYS with `fly secrets set`
+  AUTO_INGEST = "true"
+  LOG_FORMAT = "json"
+
+[[mounts]]
+  source = "legal_rag_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "120s"
+
+[[vm]]
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 2

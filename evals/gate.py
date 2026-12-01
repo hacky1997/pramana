@@ -17,12 +17,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# metric -> (higher_is_better, allowed absolute regression)
+# metric -> (higher_is_better, allowed absolute regression).
+# With ~44 items one flipped item moves a rate by ~0.023; 0.05 tolerates ~2 flips, which covers
+# float differences between machines (CI CPU vs. local MPS) but not a real regression.
 TOLERANCES: dict[str, tuple[bool, float]] = {
-    "hit@1": (True, 0.02),
-    "hit@5": (True, 0.02),
-    "recall@5": (True, 0.02),
-    "rr": (True, 0.02),
+    "hit@1": (True, 0.05),
+    "hit@5": (True, 0.05),
+    "recall@5": (True, 0.05),
+    "rr": (True, 0.05),
     "answer_coverage": (True, 0.05),
     "evidence_hit": (True, 0.05),
     "verified": (True, 0.05),
