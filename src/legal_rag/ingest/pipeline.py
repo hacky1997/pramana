@@ -39,15 +39,21 @@ def _content_hash(text: str) -> str:
 
 
 def run_ingest(
-    strategy: str = "recursive",
-    chunk_size: int = 256,
-    overlap: int = 32,
-    force: bool = False,
     config: Settings | None = None,
+    *,
+    strategy: str | None = None,
+    chunk_size: int | None = None,
+    overlap: int | None = None,
+    force: bool = False,
     show_table: bool = True,
 ) -> None:
+    """Index the corpus. Chunking parameters default to the settings (one source of truth);
+    the CLI passes explicit values only when the user overrides them."""
     if config is None:
         config = get_settings()
+    strategy = strategy or config.chunking_strategy
+    chunk_size = chunk_size or config.chunk_size
+    overlap = config.chunk_overlap if overlap is None else overlap
 
     chunker = get_chunker(strategy)
     corpus_files = list_corpus_files(str(config.corpus_dir))

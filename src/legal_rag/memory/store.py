@@ -65,13 +65,16 @@ class MemoryManager:
         self,
         db_path: str,
         profile_id: str = "default",
-        recent_turns: int = 4,
+        *,
+        recent_turns: int,
+        max_facts: int,
         enabled: bool = True,
         session_id: str | None = None,
     ):
         self.db_path = Path(db_path)
         self.profile_id = profile_id
         self.recent_turns = int(recent_turns)
+        self.max_facts = int(max_facts)
         self.enabled = bool(enabled)
         self.session_id = session_id or f"{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}"
 
@@ -413,7 +416,7 @@ class MemoryManager:
             pref_lines = [f"- {k}: {v}" for k, v in prefs.items()]
             parts.append("[User preferences]\n" + "\n".join(pref_lines))
 
-        facts = self.get_facts(limit=10)
+        facts = self.get_facts(limit=self.max_facts)
         if facts:
             fact_lines = [f"- {fact}" for fact in facts]
             parts.append("[Long-term memory]\n" + "\n".join(fact_lines))

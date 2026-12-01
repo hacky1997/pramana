@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -204,17 +205,33 @@ class OpenAICompatProvider:
     def __init__(
         self, name: str, base_url: str, api_key: str, model: str,
         reasoning_effort: str | None = None, timeout: float = 60.0,
+        max_retries: int = 2, rpm: int | None = None,
     ) -> None:  # fmt: skip
         from openai import OpenAI
 
         self.name = name
         self.model = model
         self._extra: dict[str, Any] = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
-        self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=2)
+        self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=max_retries)
+        self._interval = 60.0 / rpm if rpm else 0.0
+        self._next_at = 0.0
+        self._pace_lock = threading.Lock()
+
+    def _pace(self) -> None:
+        """Client-side pacing so a free tier's requests/minute limit is not hit in bursts."""
+        if not self._interval:
+            return
+        with self._pace_lock:
+            now = time.monotonic()
+            wait = self._next_at - now
+            self._next_at = max(now, self._next_at) + self._interval
+        if wait > 0:
+            time.sleep(wait)
 
     def _create(self, **kwargs: Any) -> Any:
         import openai
 
+        self._pace()
         try:
             return self._client.chat.completions.create(model=self.model, **self._extra, **kwargs)
         except openai.APIError as exc:
@@ -442,7 +459,10 @@ def build_provider(config: Settings) -> LLMProvider:
             env = "GOOGLE_API_KEY" if choice == "gemini" else f"{choice.upper()}_API_KEY"
             raise LLMError(f"LLM_PROVIDER={choice} but {env} is not set.")
         logger.info("LLM provider: %s (%s)", choice, model)
-        return OpenAICompatProvider(choice, base_url, key, model, effort, config.llm_timeout)
+        return OpenAICompatProvider(
+            choice, base_url, key, model, effort, config.llm_timeout,
+            max_retries=config.llm_max_retries, rpm=getattr(config, f"{choice}_rpm"),
+        )  # fmt: skip
     model_dir = config.local_qwen_model_dir.expanduser()
     if choice == "local" or (choice == "auto" and model_dir.exists()):
         return LocalQwenProvider(str(model_dir), config.device, config.max_input_tokens)

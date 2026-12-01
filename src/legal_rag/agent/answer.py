@@ -115,7 +115,7 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
         if not config.verify_answers:
             return {"verdict": "unverified", "verify_attempts": attempts}
         r = llm("verifier", "agent_verifier", f"{state['original_query']}\n\nAnswer to verify:\n{draft}",
-                numbered_context(evidence), max_tokens=80, reserve=0)  # fmt: skip
+                numbered_context(evidence), max_tokens=config.verify_max_tokens, reserve=0)  # fmt: skip
         if r.text is None:  # budget or provider failure: deliver, but say it wasn't verified
             return {"verdict": "unverified", "verify_attempts": attempts, "error": r.error or ""}
         if r.text.strip().upper().startswith("SUPPORTED"):

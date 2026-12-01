@@ -81,7 +81,7 @@ def _bm25_minmax(query: str, texts: Sequence[str]) -> np.ndarray:
 # ─────────────────────────── retrieval ───────────────────────────────────────
 
 
-def retrieve(query: str, collection: Any, embedder: Embedder, top_k: int = 5) -> list[RetrievedChunk]:
+def retrieve(query: str, collection: Any, embedder: Embedder, *, top_k: int) -> list[RetrievedChunk]:
     """Pure embedding retrieval. ``score`` == semantic similarity."""
     total = collection.count()
     if total == 0 or top_k <= 0:
@@ -108,9 +108,10 @@ def retrieve(query: str, collection: Any, embedder: Embedder, top_k: int = 5) ->
 def rerank_bm25(
     query: str,
     chunks: list[RetrievedChunk],
-    top_k: int = 5,
-    alpha: float = 0.7,
-    exact_boost: float = 0.15,
+    *,
+    top_k: int,
+    alpha: float,
+    exact_boost: float,
 ) -> list[RetrievedChunk]:
     """Blend semantic similarity with normalised BM25 and an exact-reference boost."""
     if not chunks:
@@ -134,7 +135,8 @@ def rerank_bm25(
 
 
 def reciprocal_rank_fusion(ranked_lists: list[list[RetrievedChunk]], k: int = 60) -> list[RetrievedChunk]:
-    """Reciprocal Rank Fusion. Kept for the experiments; scores are on the RRF scale."""
+    """Reciprocal Rank Fusion. Kept for the experiments; scores are on the RRF scale.
+    ``k=60`` is the constant from the original paper (Cormack et al., 2009), not a tuned knob."""
     scores: dict[str, float] = {}
     chunk_map: dict[str, RetrievedChunk] = {}
     for ranked in ranked_lists:
@@ -160,21 +162,25 @@ def hybrid_retrieve(
     query: str,
     collection: Any,
     embedder: Embedder,
-    top_k: int = 5,
-    alpha: float = 0.6,
-    exact_boost: float = 0.15,
+    *,
+    top_k: int,
+    alpha: float,
+    exact_boost: float,
+    candidates: int,
 ) -> list[RetrievedChunk]:
-    """Semantic candidate generation, then a semantic+BM25 blend weighted by ``alpha``."""
-    candidates = retrieve(query, collection, embedder, top_k=max(top_k * 3, 15))
-    return rerank_bm25(query, candidates, top_k=top_k, alpha=alpha, exact_boost=exact_boost)
+    """Semantic candidate generation (``candidates`` chunks), then a semantic+BM25 blend
+    weighted by ``alpha``. Callers pass ``Settings.candidate_pool(top_k)``."""
+    pool = retrieve(query, collection, embedder, top_k=max(candidates, top_k))
+    return rerank_bm25(query, pool, top_k=top_k, alpha=alpha, exact_boost=exact_boost)
 
 
 def score_chunks(
     query: str,
     chunks: list[RetrievedChunk],
     embedder: Embedder,
-    alpha: float = 0.6,
-    exact_boost: float = 0.15,
+    *,
+    alpha: float,
+    exact_boost: float,
 ) -> list[RetrievedChunk]:
     """Score external chunks (e.g. web pages) on the same scale as corpus chunks."""
     if not chunks:

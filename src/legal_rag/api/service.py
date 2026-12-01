@@ -46,10 +46,7 @@ class RAGService:
         if self.config.auto_ingest:
             from legal_rag.ingest.pipeline import run_ingest
 
-            run_ingest(
-                self.config.chunking_strategy, self.config.chunk_size, self.config.chunk_overlap,
-                config=self.config, show_table=False,
-            )  # fmt: skip
+            run_ingest(self.config, show_table=False)
         embedder, self.collection = open_index(self.config)
         self.embedding_model = embedder.model_name
         self.provider_name = get_provider(self.config).name
@@ -74,6 +71,7 @@ class RAGService:
             db_path=str(self.config.memory_db_path),
             profile_id=f"api:{principal}:{session_id}",
             recent_turns=self.config.memory_recent_turns,
+            max_facts=self.config.memory_max_facts,
             session_id=session_id,
         )
 

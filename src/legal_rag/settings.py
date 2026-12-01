@@ -73,6 +73,22 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_reasoning_effort: str | None = None
     llm_timeout: float = 60.0
+    llm_max_retries: int = Field(2, ge=0, le=10)
+    # Client-side request pacing per provider (requests/minute); None = no pacing.
+    # DECISION: Gemini's free tier returned 429s within a few questions at unpaced speed;
+    # 10/min is conservative - check the real per-model limit in Google AI Studio.
+    cerebras_rpm: int | None = None
+    gemini_rpm: int | None = 10
+    mistral_rpm: int | None = None
+    openai_rpm: int | None = None
+
+    # Output budgets per LLM call type. DECISION: control calls (domain check, routing,
+    # grading) answer one word, but gemini-3.5-flash-lite returns nothing at 4 tokens and
+    # answers in 1 token at 8 (measured 2026-12-01), so 8 is the floor.
+    control_max_tokens: int = Field(8, ge=4, le=64)
+    rewrite_max_tokens: int = Field(96, ge=16, le=512)
+    verify_max_tokens: int = Field(80, ge=16, le=512)
+    agent_turn_max_tokens: int = Field(512, ge=64, le=4096)
     local_qwen_model_dir: Path = Field(
         Path("./Qwen2.5-1.5B-Instruct"),
         validation_alias=AliasChoices("LOCAL_QWEN_MODEL_DIR", "GENERATION_MODEL", "GENAI_MODEL"),
@@ -87,6 +103,13 @@ class Settings(BaseSettings):
     hybrid_alpha: float = Field(0.6, ge=0.0, le=1.0)
     generator_top_n: int = Field(5, ge=1, le=20)
     exact_ref_boost: float = Field(0.15, ge=0.0, le=1.0)
+    # Hybrid retrieval re-ranks a wider semantic candidate pool: max(top_k * factor, min).
+    candidate_pool_factor: int = Field(3, ge=1, le=20)
+    candidate_pool_min: int = Field(15, ge=1, le=200)
+    # Agent tools: default/maximum chunks per search_corpus call, hits per lookup_provision.
+    agent_search_k: int = Field(5, ge=1, le=20)
+    agent_search_max_k: int = Field(8, ge=1, le=50)
+    provision_hits: int = Field(5, ge=1, le=50)
     chunk_size: int = Field(256, ge=32)
     chunk_overlap: int = Field(32, ge=0)
     chunking_strategy: str = "recursive"
@@ -119,6 +142,7 @@ class Settings(BaseSettings):
     memory_db_path: Path = Path("memory/memory.db")
     memory_profile_id: str = "default"
     memory_recent_turns: int = Field(4, ge=0, le=50)
+    memory_max_facts: int = Field(10, ge=0, le=100)
     memory_enabled: bool = True
 
     # ── Server / API ──────────────────────────────────────────────────────
@@ -151,8 +175,13 @@ class Settings(BaseSettings):
     def groq_key(self) -> str:
         return self.groq_api_key.get_secret_value()
 
+    def candidate_pool(self, top_k: int) -> int:
+        """How many semantic candidates to re-rank for a request of ``top_k`` chunks."""
+        return max(top_k * self.candidate_pool_factor, self.candidate_pool_min)
+
     def compat_endpoint(self, name: str) -> tuple[str, str, str, str | None]:
-        """(base_url, api_key, model, reasoning_effort) for an OpenAI-compatible provider."""
+        """(base_url, api_key, model, reasoning_effort) for an OpenAI-compatible provider.
+        Pacing: ``getattr(settings, f"{name}_rpm")``."""
         key: SecretStr = getattr(self, "google_api_key" if name == "gemini" else f"{name}_api_key")
         return (
             getattr(self, f"{name}_base_url"),

@@ -103,3 +103,25 @@ def test_build_provider_uses_settings_endpoint():
     p = build_provider(cfg)
     assert isinstance(p, OpenAICompatProvider) and p.name == "gemini" and p.model == "gemini-x"
     assert str(p._client.base_url).startswith("https://generativelanguage.googleapis.com")
+
+
+def test_pacing_spaces_requests(monkeypatch):
+    import legal_rag.llm.providers as prov
+
+    clock = {"t": 100.0}
+    sleeps: list[float] = []
+    monkeypatch.setattr(prov.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(prov.time, "sleep", lambda s: sleeps.append(round(s, 3)))
+    p = OpenAICompatProvider("gemini", "https://example.invalid/v1", "k", "m", rpm=30)  # one call / 2 s
+    for _ in range(3):
+        p._pace()
+    assert sleeps == [2.0, 4.0]
+
+
+def test_settings_drive_retrieval_and_tool_limits():
+    from legal_rag.agent.tools import tool_specs
+
+    cfg = make_settings(candidate_pool_factor=4, candidate_pool_min=12, agent_search_k=3, agent_search_max_k=6)
+    assert cfg.candidate_pool(2) == 12 and cfg.candidate_pool(5) == 20
+    k_spec = tool_specs(cfg)[0]["function"]["parameters"]["properties"]["k"]
+    assert k_spec["maximum"] == 6 and "default 3" in k_spec["description"]

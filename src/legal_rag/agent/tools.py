@@ -26,14 +26,16 @@ _TEXT_PER_CHUNK = 900
 PROVISION_KINDS = ("section", "article", "rule", "regulation", "clause", "order")
 
 
-def tool_specs(web_enabled: bool) -> list[dict[str, Any]]:
+def tool_specs(config: Settings) -> list[dict[str, Any]]:
+    web_enabled = config.web_search_enabled
+    k_desc = f"results (default {config.agent_search_k})"
     specs: list[dict[str, Any]] = [
         _spec(
             "search_corpus",
             "Hybrid semantic + keyword search over the legal documents. Use for facts, doctrines, case details.",
             {
                 "query": {"type": "string", "description": "a focused search query"},
-                "k": {"type": "integer", "minimum": 1, "maximum": 8, "description": "results (default 5)"},
+                "k": {"type": "integer", "minimum": 1, "maximum": config.agent_search_max_k, "description": k_desc},
             },
             ["query"],
         ),
@@ -136,7 +138,7 @@ class ProvisionIndex:
         self._count = count
 
     def find(
-        self, number: str, kind: str = "section", statute: str | None = None, limit: int = 5
+        self, number: str, kind: str = "section", statute: str | None = None, *, limit: int
     ) -> list[RetrievedChunk]:
         with self._lock:
             self._refresh()
@@ -194,10 +196,11 @@ class ToolBox:
                 query = str(args.get("query", "")).strip()
                 if not query:
                     return ToolResult("Error: 'query' is required.", pool, error="missing query")
-                k = max(1, min(int(args.get("k", 5) or 5), 8))
+                cfg = self.settings
+                k = max(1, min(int(args.get("k") or cfg.agent_search_k), cfg.agent_search_max_k))
                 chunks = hybrid_retrieve(
-                    query, self.collection, self.embedder, top_k=k,
-                    alpha=self.settings.hybrid_alpha, exact_boost=self.settings.exact_ref_boost,
+                    query, self.collection, self.embedder, top_k=k, alpha=cfg.hybrid_alpha,
+                    exact_boost=cfg.exact_ref_boost, candidates=cfg.candidate_pool(k),
                 )  # fmt: skip
                 pool, sids = self._add(pool, chunks)
                 return ToolResult(self._render(chunks, sids), pool, len(chunks))
@@ -208,10 +211,13 @@ class ToolBox:
                     return ToolResult("Error: 'number' is required.", pool, error="missing number")
                 kind = str(args.get("kind") or "section").lower()
                 statute = str(args["statute"]).strip() if args.get("statute") else None
-                chunks = self.provisions.find(number, kind, statute)
+                chunks = self.provisions.find(number, kind, statute, limit=self.settings.provision_hits)
                 if chunks:
                     q = " ".join(filter(None, [kind, number, statute or ""]))
-                    chunks = score_chunks(q, chunks, self.embedder, alpha=self.settings.hybrid_alpha)
+                    chunks = score_chunks(
+                        q, chunks, self.embedder,
+                        alpha=self.settings.hybrid_alpha, exact_boost=self.settings.exact_ref_boost,
+                    )  # fmt: skip
                 pool, sids = self._add(pool, chunks)
                 return ToolResult(self._render(chunks, sids), pool, len(chunks))
 
@@ -230,8 +236,10 @@ class ToolBox:
                     return ToolResult("Error: web search is disabled.", pool, error="web disabled")
                 found, err = web_search(str(args.get("query", "")), self.settings)
                 if found:
-                    found = score_chunks(str(args.get("query", "")), found, self.embedder,
-                                         alpha=self.settings.hybrid_alpha)  # fmt: skip
+                    found = score_chunks(
+                        str(args.get("query", "")), found, self.embedder,
+                        alpha=self.settings.hybrid_alpha, exact_boost=self.settings.exact_ref_boost,
+                    )  # fmt: skip
                 pool, sids = self._add(pool, found)
                 return ToolResult(self._render(found, sids), pool, len(found), error=err)
 

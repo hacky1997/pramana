@@ -29,7 +29,7 @@ _RESERVE_CALLS = 2
 
 
 def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -> dict[str, Node]:
-    specs = tool_specs(config.web_search_enabled)
+    specs = tool_specs(config)
     system = templates["agent_researcher"]["system_prompt"].format(max_steps=config.max_agent_steps)
 
     def agent(state: AgenticRAGState) -> dict[str, Any]:
@@ -47,7 +47,9 @@ def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -
             return {"agent_messages": messages, "agent_done": True, "budget_note": note}
 
         try:
-            turn = get_provider().complete_with_tools(messages, specs, max_tokens=512, temperature=0.0)
+            turn = get_provider().complete_with_tools(
+                messages, specs, max_tokens=config.agent_turn_max_tokens, temperature=0.0
+            )
         except LLMError as exc:
             logger.error("Agent turn failed: %s", exc)
             return {"agent_messages": messages, "agent_done": True, "error": f"agent: {exc}"}

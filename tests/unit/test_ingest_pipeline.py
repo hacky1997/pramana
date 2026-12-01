@@ -18,20 +18,20 @@ def test_ingest_is_idempotent_and_removes_stale_chunks(tmp_path, monkeypatch):
         corpus_dir=corpus, vector_db_dir=tmp_path / "db", chroma_collection_name="ingest_t", embedding_model="x"
     )
 
-    ingest_mod.run_ingest("fixed", 100, 10, config=cfg)
+    ingest_mod.run_ingest(cfg, strategy="fixed", chunk_size=100, overlap=10)
     col = open_collection(cfg, EMB)
     first = col.count()
     assert first >= 5
     assert col.get(limit=1)["metadatas"][0]["source"] == "sub/a.txt"
 
-    ingest_mod.run_ingest("fixed", 100, 10, config=cfg)  # unchanged → no duplicates
+    ingest_mod.run_ingest(cfg, strategy="fixed", chunk_size=100, overlap=10)  # unchanged → no duplicates
     assert col.count() == first
 
     doc.write_text(" ".join(f"word{i}" for i in range(150)))  # shorter file → stale chunks removed
-    ingest_mod.run_ingest("fixed", 100, 10, config=cfg)
+    ingest_mod.run_ingest(cfg, strategy="fixed", chunk_size=100, overlap=10)
     assert 0 < col.count() < first
 
     doc.rename(corpus / "b.txt")  # renamed file → old source's chunks removed, new ones indexed
-    ingest_mod.run_ingest("fixed", 100, 10, config=cfg)
+    ingest_mod.run_ingest(cfg, strategy="fixed", chunk_size=100, overlap=10)
     sources = {m["source"] for m in col.get(include=["metadatas"])["metadatas"]}
     assert sources == {"b.txt"}

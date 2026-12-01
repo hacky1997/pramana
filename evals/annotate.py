@@ -92,7 +92,11 @@ def main() -> None:  # pragma: no cover - interactive
         if kind != "off_topic":
             search_q = query
             while True:
-                chunks = hybrid_retrieve(search_q, collection, embedder, top_k=8)
+                k = settings.max_evidence_chunks
+                chunks = hybrid_retrieve(
+                    search_q, collection, embedder, top_k=k, alpha=settings.hybrid_alpha,
+                    exact_boost=settings.exact_ref_boost, candidates=settings.candidate_pool(k),
+                )  # fmt: skip
                 for i, c in enumerate(chunks, 1):
                     preview = " ".join(c.text.split())[:350]
                     print(f"\n[{i}] {c.metadata.get('source')} #{c.metadata.get('chunk_index')}\n    {preview}…")

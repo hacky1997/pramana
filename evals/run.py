@@ -196,6 +196,9 @@ def main() -> None:
             "chunk_size": settings.chunk_size,
             "top_k": settings.top_k,
             "hybrid_alpha": settings.hybrid_alpha,
+            "chunk_overlap": settings.chunk_overlap,
+            "candidate_pool_factor": settings.candidate_pool_factor,
+            "candidate_pool_min": settings.candidate_pool_min,
             "retriever": args.retriever,
         },
     }
@@ -208,8 +211,8 @@ def main() -> None:
                 chunks = retrieve(q, collection, embedder, top_k=k)
             else:
                 chunks = hybrid_retrieve(
-                    q, collection, embedder, top_k=k,
-                    alpha=settings.hybrid_alpha, exact_boost=settings.exact_ref_boost,
+                    q, collection, embedder, top_k=k, alpha=settings.hybrid_alpha,
+                    exact_boost=settings.exact_ref_boost, candidates=settings.candidate_pool(k),
                 )  # fmt: skip
             return [Ranked(str(c.metadata.get("source", "")), c.text) for c in chunks]
 

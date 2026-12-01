@@ -21,13 +21,7 @@ TEMPLATE_CHOICES = ["default_qa", "chain_of_thought_legal", "summarize_statute",
 def cmd_ingest(args: argparse.Namespace, settings: Settings) -> None:
     from legal_rag.ingest.pipeline import run_ingest
 
-    run_ingest(
-        strategy=args.strategy or settings.chunking_strategy,
-        chunk_size=args.chunk_size or settings.chunk_size,
-        overlap=args.overlap if args.overlap is not None else settings.chunk_overlap,
-        force=args.force,
-        config=settings,
-    )
+    run_ingest(settings, strategy=args.strategy, chunk_size=args.chunk_size, overlap=args.overlap, force=args.force)
 
 
 def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
@@ -57,6 +51,7 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
         db_path=str(settings.memory_db_path),
         profile_id=settings.memory_profile_id,
         recent_turns=settings.memory_recent_turns,
+        max_facts=settings.memory_max_facts,
         enabled=settings.memory_enabled,
     )
 

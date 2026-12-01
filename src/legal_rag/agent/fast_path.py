@@ -149,7 +149,7 @@ def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: 
     top_n = config.generator_top_n
 
     def guard(state: AgenticRAGState) -> dict[str, Any]:
-        r = llm("domain_checker", "agent_domain_checker", state["original_query"], max_tokens=8)
+        r = llm("domain_checker", "agent_domain_checker", state["original_query"], max_tokens=config.control_max_tokens)
         return {"domain_check": _parse_domain(r.text or ""), **_err(r.error)}
 
     def refuse(state: AgenticRAGState) -> dict[str, Any]:
@@ -182,7 +182,7 @@ def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: 
         )
         if path is not None:
             return {"path": path, "route_reason": reason}
-        r = llm("planner", "agent_planner", state["current_query"], max_tokens=8)
+        r = llm("planner", "agent_planner", state["current_query"], max_tokens=config.control_max_tokens)
         path, reason = planner_route(r.text)
         return {"path": path, "route_reason": reason, **_err(r.error)}
 
@@ -192,11 +192,14 @@ def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: 
         alpha = float(state.get("hybrid_alpha", config.hybrid_alpha))
         try:
             if state.get("retrieval_mode") == "precise":
-                cands = retrieve(q, collection, embedder, top_k=max(top_k * 4, 12))
+                cands = retrieve(q, collection, embedder, top_k=config.candidate_pool(top_k))
                 chunks = rerank_bm25(q, cands, top_k=top_k, alpha=alpha, exact_boost=config.exact_ref_boost)
             else:
-                chunks = hybrid_retrieve(q, collection, embedder, top_k=max(top_k, top_n), alpha=alpha,
-                                         exact_boost=config.exact_ref_boost)  # fmt: skip
+                k = max(top_k, top_n)
+                chunks = hybrid_retrieve(
+                    q, collection, embedder, top_k=k, alpha=alpha,
+                    exact_boost=config.exact_ref_boost, candidates=config.candidate_pool(k),
+                )  # fmt: skip
         except (RuntimeError, ValueError, KeyError) as exc:
             msg = f"retriever: {type(exc).__name__}: {exc}"
             logger.error("Retrieval failed - %s", msg)
@@ -214,11 +217,14 @@ def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: 
         if not chunks:
             return {"grader_decision": "NO"}
         # Keep room for answer + verify; if the budget is short, grade optimistically.
-        r = llm("grader", "agent_grader", state["original_query"], numbered_context(chunks), max_tokens=4, reserve=2)
+        r = llm(
+            "grader", "agent_grader", state["original_query"], numbered_context(chunks),
+            max_tokens=config.control_max_tokens, reserve=2,
+        )  # fmt: skip
         return {"grader_decision": parse_yes_no(r.text) if r.text is not None else "YES", **_err(r.error)}
 
     def rewrite(state: AgenticRAGState) -> dict[str, Any]:
-        r = llm("rewriter", "agent_rewriter", state["current_query"], max_tokens=96, reserve=2)
+        r = llm("rewriter", "agent_rewriter", state["current_query"], max_tokens=config.rewrite_max_tokens, reserve=2)
         lines = [ln.strip().strip('"') for ln in (r.text or "").splitlines() if ln.strip()]
         return {
             "current_query": lines[0] if lines else state["current_query"],

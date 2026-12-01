@@ -30,7 +30,9 @@ def test_retrieve_returns_real_chroma_ids(collection):
 
 
 def test_hybrid_scores_are_comparable(collection):
-    chunks = search.hybrid_retrieve("personal data erasure", collection, EMB, top_k=3)
+    chunks = search.hybrid_retrieve(
+        "personal data erasure", collection, EMB, top_k=3, alpha=0.6, exact_boost=0.15, candidates=15
+    )
     assert chunks and all(-1.0 <= c.score <= 1.5 for c in chunks)
     assert chunks[0].metadata["source"] == "legal/privacy.txt"
 
@@ -54,8 +56,10 @@ def test_collection_is_named_per_model_and_guards_mismatch(tmp_path):
 
 def test_provision_lookup_matches_list_style_citations(collection):
     idx = ProvisionIndex(collection)
-    hits = idx.find("420")
+    hits = idx.find("420", limit=5)
     assert [h.metadata["source"] for h in hits] == ["legal/cases.txt"]  # "Sections 384, 419, 420 of the IPC"
-    assert idx.find("42") == [] and idx.find("4200") == []
-    assert idx.find("420", statute="Indian Penal Code") and not idx.find("420", statute="Companies Act")
-    assert [h.id for h in idx.find("30")] == ["legal/contract.txt::1"]  # not "30 days" (no "section" word)
+    assert idx.find("42", limit=5) == [] and idx.find("4200", limit=5) == []
+    assert idx.find("420", statute="Indian Penal Code", limit=5) and not idx.find(
+        "420", statute="Companies Act", limit=5
+    )
+    assert [h.id for h in idx.find("30", limit=5)] == ["legal/contract.txt::1"]  # not "30 days" (no "section" word)
