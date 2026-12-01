@@ -38,6 +38,35 @@ def _runs() -> list[tuple[str, dict[str, Any]]]:
     return runs
 
 
+def _sweep_table(name: str, r: dict[str, Any], prior: dict[str, Any] | None, top: int = 5) -> list[str]:
+    m, d = r["meta"], r["meta"]["defaults"]
+    is_default = lambda p: (p["chunk_size"], p["chunk_overlap"], p["hybrid_alpha"]) == (  # noqa: E731
+        d["chunk_size"], d["chunk_overlap"], d["hybrid_alpha"])  # fmt: skip
+    ranked = sorted(r["grid"], key=lambda p: (p["overall"]["recall@5"], p["overall"]["rr"]), reverse=True)
+    shown = ranked[:top] + [p for p in ranked[top:] if is_default(p)]
+    lines = [
+        f"**Sweep: `{Path(m['dataset']).name}`** ({m['n_items']} items, {m['embedding_model']}, "
+        f"{m['chunking_strategy']} chunking; top {top} of {len(ranked)} grid points by recall@5, "
+        f"current default marked; `{name[:-5]}`)",
+        "",
+        "| chunk size | overlap | alpha | chunks | hit@1 | recall@5 | recall@10 | MRR |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for p in shown:
+        o, star = p["overall"], " ← default" if is_default(p) else ""
+        lines.append(
+            f"| {p['chunk_size']} | {p['chunk_overlap']} | {p['hybrid_alpha']}{star} | {p['chunks']} | "
+            f"{_fmt(o['hit@1'])} | {_fmt(o['recall@5'])} | {_fmt(o['recall@10'])} | {o['rr']:.2f} |"
+        )
+    if prior:
+        o = prior["summary"]["overall"]
+        lines.append(
+            f"| *most-cited sections, no retrieval* | | | | {_fmt(o['hit@1'])} | {_fmt(o['recall@5'])} | "
+            f"{_fmt(o['recall@10'])} | {o['rr']:.2f} |"
+        )
+    return [*lines, ""]
+
+
 def build() -> str:
     lines: list[str] = []
     runs = _runs()
@@ -82,6 +111,10 @@ def build() -> str:
                 f"{o.get('latency_p50_s', 0):.1f}s / {o.get('latency_p95_s', 0):.1f}s |"
             )
         lines.append("")
+    sweeps = [(n, r) for n, r in runs if r["meta"]["mode"] == "sweep"]
+    priors = {r["meta"]["dataset_sha256"]: r for _, r in runs if r["meta"]["mode"] == "prior"}
+    for name, r in sweeps:
+        lines += _sweep_table(name, r, priors.get(r["meta"]["dataset_sha256"]))
     if not lines:
         lines = ["_No evaluation runs committed yet._", ""]
     lines.append("Each row links to a file in `evals/results/` with the git SHA, dataset hash and full settings.")

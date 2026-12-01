@@ -231,3 +231,21 @@ def test_iltur_statute_file_names():
 
     assert statute_file("Section 294(b)") == "ipc/Section_294_b.txt"
     assert statute_file("Section 120B") == "ipc/Section_120B.txt"
+
+
+def test_sweep_table_marks_default_and_prior():
+    from evals.report import _sweep_table
+
+    def point(size, alpha, r5):
+        o = {"hit@1": 0.1, "recall@5": r5, "recall@10": r5 + 0.1, "rr": 0.2}
+        return {"chunk_size": size, "chunk_overlap": 32, "hybrid_alpha": alpha, "chunks": 10, "overall": o}
+
+    sweep = {
+        "meta": {"dataset": "d/x.jsonl", "n_items": 3, "embedding_model": "m", "chunking_strategy": "recursive",
+                 "defaults": {"chunk_size": 256, "chunk_overlap": 32, "hybrid_alpha": 0.6}},
+        "grid": [point(128, 0.4, 0.9), point(256, 0.6, 0.1), point(512, 0.8, 0.5)],
+    }  # fmt: skip
+    prior = {"summary": {"overall": {"hit@1": 0.0, "recall@5": 0.3, "recall@10": 0.4, "rr": 0.03}}}
+    lines = _sweep_table("sweep-x-1.json", sweep, prior, top=1)
+    rows = [ln for ln in lines if ln.startswith("| ") and "chunk size" not in ln]
+    assert rows[0].startswith("| 128 ") and "← default" in rows[1] and "most-cited" in rows[2]
