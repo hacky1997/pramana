@@ -12,6 +12,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from langgraph.config import get_stream_writer
+
 from legal_rag.agent.common import LLMCaller, numbered_context
 from legal_rag.agent.fast_path import SHORT_STYLES, _postprocess_answer
 from legal_rag.agent.state import AgenticRAGState, Citation
@@ -81,7 +83,13 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
                 f"\n\n(A previous draft was rejected: {state['verifier_feedback']}. "
                 "Only state what the documents support, and cite each claim.)"
             )
-        r = llm("answer", state.get("template_name") or "default_qa", question, context, config.max_new_tokens)
+        # Stream tokens to the client when the graph runs in streaming mode (no-op writer otherwise).
+        writer = get_stream_writer()
+        writer({"type": "draft_start", "attempt": int(state.get("verify_attempts", 0)) + 1})
+        r = llm.stream(
+            "answer", state.get("template_name") or "default_qa", question, context, config.max_new_tokens,
+            on_token=lambda t: writer({"type": "token", "text": t}),
+        )  # fmt: skip
         if r.text is None:
             return {"draft": "", "evidence": evidence, "verdict": "unverified", "error": r.error or ""}
         return {"draft": r.text, "evidence": evidence}

@@ -5,11 +5,12 @@ Shared helpers for graph nodes: one guarded LLM call, numbered-context formattin
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates, build_messages, generate_answer
-from legal_rag.llm.providers import LLMError
+from legal_rag.llm.providers import LLMError, get_provider, strip_reasoning
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.search import RetrievedChunk
 
@@ -42,6 +43,34 @@ class LLMCaller:
         except (LLMError, KeyError, ValueError) as exc:
             msg = f"{node}: {type(exc).__name__}: {exc}"
             logger.error("LLM call failed - %s", msg)
+            return LLMResult(None, msg)
+
+    def stream(
+        self,
+        node: str,
+        template: str,
+        question: str,
+        context: str,
+        max_tokens: int,
+        on_token: Callable[[str], None],
+    ) -> LLMResult:
+        """Like __call__, but tokens are passed to ``on_token`` as they arrive."""
+        why = usage.exhausted()
+        if why:
+            return LLMResult(None, f"{node}: skipped, {why}")
+        try:
+            messages = build_messages(question, context, template, self.templates, self.max_context_chars)
+            parts: list[str] = []
+            for tok in get_provider().stream(messages, max_tokens, self.temperature, task=template):
+                parts.append(tok)
+                on_token(tok)
+            text = strip_reasoning("".join(parts))
+            if not text:
+                raise LLMError("empty completion")
+            return LLMResult(text)
+        except (LLMError, KeyError, ValueError) as exc:
+            msg = f"{node}: {type(exc).__name__}: {exc}"
+            logger.error("LLM stream failed - %s", msg)
             return LLMResult(None, msg)
 
 

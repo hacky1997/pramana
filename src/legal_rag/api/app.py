@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -104,6 +104,17 @@ def chat(body: ChatRequest, request: Request, who: str = Depends(caller)) -> dic
     except (RuntimeError, ValueError, KeyError) as exc:
         logger.exception("chat failed")
         raise HTTPException(status_code=500, detail="Internal error while answering the question.") from exc
+
+
+@app.post("/chat/stream")
+def chat_stream(body: ChatRequest, request: Request, who: str = Depends(caller)) -> StreamingResponse:
+    """Same as /chat, as server-sent events: meta, step*, token*, reset?, then final | error."""
+    _ready()
+    return StreamingResponse(
+        rag_service.stream(body, who, request.state.request_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/chunks/{chunk_id}", response_model=ChunkOut)

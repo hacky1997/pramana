@@ -1,0 +1,19 @@
+body { background: #f6f7f9; }
+.chat { height: 68vh; overflow-y: auto; }
+.msg { margin-bottom: 1.25rem; }
+.msg .who { font-weight: 600; font-size: .85rem; margin-bottom: .25rem; }
+.msg.user .who { color: #0d6efd; }
+.msg.agent .who { color: #198754; }
+.answer { white-space: pre-wrap; line-height: 1.5; }
+.answer.streaming::after { content: "▍"; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.timeline { font-size: .78rem; color: #6c757d; border-left: 2px solid #dee2e6; padding-left: .6rem; margin: .25rem 0 .5rem; }
+.timeline div { margin: .1rem 0; }
+.cite-chip { display: inline-block; padding: 0 .3rem; margin: 0 .1rem; border-radius: .3rem; background: #e7f1ff;
+             color: #0a58ca; font-size: .8em; cursor: pointer; border: 0; }
+.cite-chip:hover { background: #cfe2ff; }
+.meta { font-size: .75rem; color: #6c757d; margin-top: .35rem; }
+.warn { font-size: .8rem; color: #b02a37; margin-top: .25rem; }
+.source-panel { position: sticky; top: 1rem; max-height: 80vh; overflow-y: auto; }
+.source-text { white-space: pre-wrap; font-family: inherit; font-size: .85rem; margin-top: .5rem; }
+.citations { font-size: .78rem; margin-top: .35rem; }

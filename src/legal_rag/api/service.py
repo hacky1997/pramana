@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import contextvars
+import json
+import queue
 import secrets
+import threading
 import time
+from collections.abc import Iterator
 from typing import Any
 
-from legal_rag.agent.graph import create_agentic_rag_graph, run_query
+from legal_rag.agent.graph import create_agentic_rag_graph, run_query, stream_query
 from legal_rag.agent.state import build_initial_state
 from legal_rag.api.schemas import ChatRequest
 from legal_rag.llm.prompts import load_prompt_templates
@@ -17,6 +22,10 @@ from legal_rag.retrieval.store import open_index
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 def new_session_id() -> str:
@@ -110,6 +119,45 @@ class RAGService:
         final = run_query(self.agent_app, state, self.config)
         self.remember(memory, req.query, final)
         return self.to_response(final, time.perf_counter() - t0, request_id, session_id)
+
+    def stream(self, req: ChatRequest, principal: str, request_id: str) -> Iterator[str]:
+        """Server-sent events: step / token / reset … then one final (or error) event.
+
+        The graph runs in its own thread with a *copied* context: the per-request
+        budget scope and log context live in contextvars, which would be lost if the
+        run hopped between the worker threads Starlette uses to iterate this generator.
+        """
+        if not self.is_ready or self.config is None:
+            raise RuntimeError("RAG Service is not initialized yet.")
+        config = self.config
+        state, session_id, memory = self.prepare(req, principal)
+        events: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue(maxsize=1000)
+        stop = threading.Event()
+
+        def emit(kind: str, data: dict[str, Any]) -> None:
+            if not stop.is_set():
+                events.put((kind, data))
+
+        def work() -> None:
+            t0 = time.perf_counter()
+            try:
+                final = stream_query(self.agent_app, state, config, emit, cancelled=stop.is_set)
+                self.remember(memory, req.query, final)
+                emit("final", self.to_response(final, time.perf_counter() - t0, request_id, session_id))
+            except Exception:
+                logger.exception("stream run failed")
+                emit("error", {"detail": "Internal error while answering the question.", "request_id": request_id})
+            finally:
+                events.put(None)
+
+        ctx = contextvars.copy_context()
+        threading.Thread(target=ctx.run, args=(work,), name=f"rag-{request_id[:8]}", daemon=True).start()
+        try:
+            yield _sse("meta", {"request_id": request_id, "session_id": session_id})
+            while (item := events.get()) is not None:
+                yield _sse(*item)
+        finally:
+            stop.set()  # client went away or stream finished: stop scheduling further graph steps
 
     def get_chunk(self, chunk_id: str) -> dict[str, Any] | None:
         got = self.collection.get(ids=[chunk_id], include=["documents", "metadatas"])

@@ -15,6 +15,7 @@ Every loop is bounded, and every node returns instead of raising, so each run re
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -139,4 +140,54 @@ def run_query(app: Any, state: dict[str, Any], config: Settings) -> dict[str, An
         extra={"path": final.get("path"), "verdict": final.get("verdict"), "duration_ms": round(seconds * 1000),
                **final["usage"], "budget_note": final.get("budget_note") or None},
     )  # fmt: skip
+    return final
+
+
+# Fields from node updates that are safe and useful to show in a live timeline.
+_STEP_FIELDS = ("path", "route_reason", "grader_decision", "loop_count", "verdict", "verifier_feedback",
+                "budget_note", "agent_steps")  # fmt: skip
+
+
+def step_event(node: str, update: dict[str, Any], prev_tools: int) -> dict[str, Any]:
+    ev: dict[str, Any] = {"node": node, **{k: update[k] for k in _STEP_FIELDS if update.get(k) not in (None, "")}}
+    log = update.get("tool_log")
+    if log and len(log) > prev_tools:
+        ev["tools"] = [{"tool": e["tool"], "args": e["args"], "n_results": e["n_results"]} for e in log[prev_tools:]]
+    return ev
+
+
+def stream_query(
+    app: Any, state: dict[str, Any], config: Settings, emit: Callable[[str, dict[str, Any]], None],
+    cancelled: Callable[[], bool] = lambda: False,
+) -> dict[str, Any]:  # fmt: skip
+    """Like ``run_query`` but emits ('step'|'token'|'reset', data) events while running."""
+    t0 = time.perf_counter()
+    final: dict[str, Any] = dict(state)
+    n_tools = 0
+    with (
+        usage.run_scope(config.run_max_llm_calls, config.run_max_tokens, config.run_timeout_s) as scope,
+        span("rag.query", template=state.get("template_name"), streaming=True),
+    ):
+        for mode, chunk in app.stream(state, config={"recursion_limit": 100}, stream_mode=["updates", "custom"]):
+            if cancelled():
+                logger.info("client disconnected; stopping run")
+                break
+            if mode == "custom":
+                if chunk.get("type") == "token":
+                    emit("token", {"text": chunk["text"]})
+                elif chunk.get("type") == "draft_start" and chunk.get("attempt", 1) > 1:
+                    emit("reset", {"attempt": chunk["attempt"]})
+                continue
+            for node, update in chunk.items():
+                if not isinstance(update, dict):
+                    continue
+                final.update(update)  # every field is last-write-wins
+                emit("step", step_event(node, update, n_tools))
+                n_tools = len(final.get("tool_log") or [])
+    final["usage"] = {
+        "llm_calls": scope.usage.calls,
+        "prompt_tokens": scope.usage.prompt_tokens,
+        "completion_tokens": scope.usage.completion_tokens,
+    }
+    observe_run(final, time.perf_counter() - t0)
     return final
