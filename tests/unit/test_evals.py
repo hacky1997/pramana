@@ -1,0 +1,151 @@
+"""Eval harness: schema rules, metrics, derivation, gate (offline)."""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from evals.annotate import build_item, validate_quote
+from evals.derive import answer_points_from_provisions, derive_case_provisions, derive_section_lookups
+from evals.gate import compare
+from evals.metrics import Ranked, answer_point_coverage, retrieval_scores
+from evals.schema import EvalItem, GoldPassage, load_dataset, write_dataset
+
+
+def _item(**kw) -> EvalItem:
+    base = dict(
+        id="t1",
+        query="What is force majeure?",
+        kind="lookup",
+        gold_passages=[GoldPassage(source="legal/a.txt", quotes=["SECTION 3: Force Majeure"])],
+        source="legal/a.txt",
+        source_id="legal/a.txt#L9",
+        annotation_provenance="derived:regex_section_heading@v1",
+    )
+    base.update(kw)
+    return EvalItem(**base)
+
+
+# ─── schema ──────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("prov", ["llm:gpt", "auto", "", "human:", "derived:"])
+def test_schema_rejects_bad_provenance(prov):
+    with pytest.raises(ValueError):
+        _item(annotation_provenance=prov)
+
+
+def test_schema_requires_passages_except_off_topic():
+    with pytest.raises(ValueError):
+        _item(gold_passages=[])
+    with pytest.raises(ValueError):
+        _item(kind="off_topic")  # has passages
+    assert _item(kind="off_topic", gold_passages=[]).kind == "off_topic"
+
+
+def test_dataset_roundtrip_and_duplicate_ids(tmp_path):
+    path = tmp_path / "d.jsonl"
+    write_dataset(path, [_item(), _item(id="t2")])
+    assert [i.id for i in load_dataset(path)] == ["t1", "t2"]
+    write_dataset(path, [_item(), _item()])
+    with pytest.raises(ValueError, match="duplicate"):
+        load_dataset(path)
+
+
+# ─── metrics ─────────────────────────────────────────────────────────────────
+
+GOOD = Ranked("legal/a.txt", "...**SECTION 3:**  Force   Majeure\nA force majeure clause ...")
+WRONG_FILE = Ranked("legal/b.txt", "SECTION 3: Force Majeure")
+NOISE = Ranked("legal/a.txt", "SECTION 1: Overview")
+
+
+def test_retrieval_scores_any():
+    s = retrieval_scores(_item(), [NOISE, WRONG_FILE, GOOD])
+    assert s["rr"] == pytest.approx(1 / 3)
+    assert (s["hit@1"], s["hit@3"], s["recall@5"]) == (0.0, 1.0, 1.0)
+
+
+def test_retrieval_scores_all_needs_every_passage():
+    item = _item(
+        kind="multi_hop",
+        passage_match="all",
+        gold_passages=[
+            GoldPassage(source="legal/a.txt", quotes=["SECTION 3: Force Majeure"]),
+            GoldPassage(source="legal/b.txt", quotes=["Breach and Remedies section"]),
+        ],
+    )
+    s = retrieval_scores(item, [GOOD, NOISE])
+    assert s["hit@10"] == 0.0 and s["recall@10"] == 0.5 and s["rr"] == 0.0
+    s = retrieval_scores(item, [GOOD, NOISE, Ranked("legal/b.txt", "the Breach and Remedies section says")])
+    assert s["hit@3"] == 1.0 and s["rr"] == pytest.approx(1 / 3)
+
+
+def test_answer_point_coverage_number_boundaries():
+    pts = ["Indian Penal Code", "21", "19(1)(a)", "304A"]
+    assert answer_point_coverage(pts, "Article 21 and 19(1)(a) of the Constitution; Section 304A IPC") == 0.75
+    assert answer_point_coverage(["21"], "In 2021 the court held under Section 121") == 0.0
+    assert answer_point_coverage([], "anything") is None
+
+
+# ─── derivation ──────────────────────────────────────────────────────────────
+
+
+def test_answer_points_from_provisions():
+    line = "Sections 384, 420, 120B of the Indian Penal Code (IPC), 1860; Section 66C of the IT Act, 2000."
+    assert answer_points_from_provisions(line) == ["Indian Penal Code", "IT Act", "384", "420", "120B", "66C"]
+
+
+def test_derive_from_tmp_corpus(tmp_path):
+    (tmp_path / "legal").mkdir()
+    (tmp_path / "legal" / "notes.txt").write_text(
+        "TITLE: Contract Law\nSECTION 1: Overview\nA contract is a binding agreement.\n"
+        "SECTION 2: Force Majeure\nForce majeure excuses performance.\n"
+    )
+    (tmp_path / "legal" / "cases.txt").write_text(
+        "**Case Name:** Alpha Corp v. Beta Industries\n"
+        "**Relevant Provisions:** Section 73 of the Indian Contract Act, 1872.\n"
+        "CASE 1: Gamma Holdings v. Delta Traders\nRelevant Provisions: Consumer Protection Act, 2019\n"
+        "CASE 2: Gamma Holdings v. Delta Traders\nRelevant Provisions: Transfer of Property Act, 1882\n"
+    )
+    sections = derive_section_lookups(tmp_path)
+    assert [i.gold_passages[0].quotes[0] for i in sections] == ["SECTION 1: Overview", "SECTION 2: Force Majeure"]
+    cases, skipped = derive_case_provisions(tmp_path)
+    assert [c.query for c in cases] == ["Which legal provisions were invoked in Alpha Corp v. Beta Industries?"]
+    assert cases[0].gold_answer_points == ["Indian Contract Act", "73"]
+    assert skipped == ["Gamma Holdings v. Delta Traders"]  # same name, different provisions → ambiguous
+
+
+# ─── annotation helpers ──────────────────────────────────────────────────────
+
+
+def test_annotation_quote_validation_and_item():
+    assert validate_quote("too short", "too short text") is not None
+    assert validate_quote("force majeure clause", "A FORCE  majeure clause applies") is None
+    assert validate_quote("not in the chunk at all", "something else") is not None
+    item = build_item(query="Compare X and Y", kind="comparison",
+                      passages=[GoldPassage(source="legal/a.txt", quotes=["a quote long enough"])],
+                      passage_match="all", points=["x", " ", "y"], annotator="SN", ts=1)  # fmt: skip
+    assert item.annotation_provenance == "human:SN" and item.gold_answer_points == ["x", "y"]
+
+
+# ─── gate ────────────────────────────────────────────────────────────────────
+
+RUN = {
+    "meta": {"mode": "retrieval", "dataset_sha256": "abc", "settings": {"retriever": "hybrid"}},
+    "summary": {"overall": {"hit@5": 0.80, "rr": 0.60}},
+}
+
+
+def test_gate_passes_within_tolerance_and_fails_on_regression():
+    run = copy.deepcopy(RUN)
+    run["summary"]["overall"]["hit@5"] = 0.79
+    assert compare(run, RUN) == []
+    run["summary"]["overall"]["hit@5"] = 0.70
+    assert compare(run, RUN) and "hit@5" in compare(run, RUN)[0]
+
+
+def test_gate_refuses_different_dataset():
+    run = copy.deepcopy(RUN)
+    run["meta"]["dataset_sha256"] = "other"
+    assert "not comparable" in compare(run, RUN)[0]

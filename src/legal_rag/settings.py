@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True)
 
     # ── Data ──────────────────────────────────────────────────────────────
-    corpus_dir: Path = Path("text_corpus")
+    corpus_dir: Path = Path("data/corpus")
     vector_db_dir: Path = Field(Path("vector_db"), validation_alias=AliasChoices("VECTOR_DB_DIR", "CHROMA_DB_DIR"))
     chroma_collection_name: str = "legal_rag_collection"
     embedding_model: str = "nlpaueb/legal-bert-base-uncased"

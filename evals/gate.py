@@ -1,0 +1,86 @@
+"""
+Quality gate: compare an eval run with the committed baseline; exit 1 on regression.
+
+    uv run python -m evals.gate evals/results/<run>.json                  # check
+    uv run python -m evals.gate evals/results/<run>.json --promote        # make it the baseline
+
+Baselines live at evals/results/baseline-<mode>-<retriever>.json. A run is only
+comparable with a baseline built from the same dataset file (sha256 must match).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+# metric -> (higher_is_better, allowed absolute regression)
+TOLERANCES: dict[str, tuple[bool, float]] = {
+    "hit@1": (True, 0.02),
+    "hit@5": (True, 0.02),
+    "recall@5": (True, 0.02),
+    "rr": (True, 0.02),
+    "answer_coverage": (True, 0.05),
+    "context_hit": (True, 0.05),
+    "refusal_correct": (True, 0.0),
+    "wrongly_refused": (False, 0.02),
+}
+
+
+def baseline_path(result: dict[str, Any]) -> Path:
+    m = result["meta"]
+    return Path("evals/results") / f"baseline-{m['mode']}-{m['settings']['retriever']}.json"
+
+
+def compare(run: dict[str, Any], base: dict[str, Any]) -> list[str]:
+    """Return human-readable failures (empty list = pass)."""
+    rm, bm = run["meta"], base["meta"]
+    for key in ("mode", "dataset_sha256"):
+        if rm[key] != bm[key]:
+            return [f"not comparable: {key} differs (run={rm[key]!r}, baseline={bm[key]!r})"]
+    if rm["settings"]["retriever"] != bm["settings"]["retriever"]:
+        return ["not comparable: retriever differs"]
+
+    failures = []
+    r_sum, b_sum = run["summary"]["overall"], base["summary"]["overall"]
+    for metric, (higher_better, tol) in TOLERANCES.items():
+        if metric not in r_sum or metric not in b_sum:
+            continue
+        delta = r_sum[metric] - b_sum[metric]
+        regressed = delta < -tol if higher_better else delta > tol
+        if regressed:
+            failures.append(f"{metric}: {b_sum[metric]:.4f} -> {r_sum[metric]:.4f} (tolerance {tol})")
+    return failures
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run")
+    ap.add_argument("--baseline", default=None)
+    ap.add_argument("--promote", action="store_true")
+    args = ap.parse_args()
+
+    run = json.loads(Path(args.run).read_text(encoding="utf-8"))
+    base_path = Path(args.baseline) if args.baseline else baseline_path(run)
+
+    if args.promote:
+        if run["meta"].get("git_dirty"):
+            sys.exit("refusing to promote a run made from a dirty working tree - commit first")
+        shutil.copyfile(args.run, base_path)
+        print(f"promoted {args.run} -> {base_path}")
+        return
+
+    if not base_path.exists():
+        sys.exit(f"no baseline at {base_path}; create one with --promote")
+    failures = compare(run, json.loads(base_path.read_text(encoding="utf-8")))
+    if failures:
+        print("QUALITY GATE FAILED:\n  " + "\n  ".join(failures))
+        sys.exit(1)
+    print(f"quality gate passed against {base_path}")
+
+
+if __name__ == "__main__":
+    main()

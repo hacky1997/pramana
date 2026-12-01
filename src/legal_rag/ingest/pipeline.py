@@ -143,6 +143,19 @@ def run_ingest(
         logger.warning("Ingestion interrupted by user. Progress so far has been saved.")
         sys.exit(0)
 
+    # Files that were deleted or renamed since the last run: drop all their chunks.
+    current_sources = {Path(f).resolve().relative_to(corpus_root).as_posix() for f in corpus_files}
+    indexed = collection.get(include=["metadatas"])
+    orphans = [
+        cid
+        for cid, meta in zip(indexed["ids"], indexed["metadatas"] or [], strict=True)
+        if (meta or {}).get("source") not in current_sources
+    ]
+    if orphans:
+        collection.delete(ids=orphans)
+        logger.info("Removed %d chunks from files no longer in the corpus", len(orphans))
+        summary_rows.append(("(removed files)", 0, 0, len(orphans), "-"))
+
     table = Table(title="Ingestion Summary", show_lines=True)
     for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
         table.add_column(col)

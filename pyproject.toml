@@ -65,6 +65,7 @@ torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-m 'not network' -p no:cacheprovider"
 markers = ["network: needs network access (model downloads, live APIs)"]
 

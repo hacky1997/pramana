@@ -330,3 +330,8 @@ def test_ingest_is_idempotent_and_removes_stale_chunks(tmp_path, monkeypatch):
     doc.write_text(" ".join(f"word{i}" for i in range(150)))  # shorter file → stale chunks removed
     ingest_mod.run_ingest("fixed", 100, 10, config=cfg)
     assert 0 < col.count() < first
+
+    doc.rename(corpus / "b.txt")  # renamed file → old source's chunks removed, new ones indexed
+    ingest_mod.run_ingest("fixed", 100, 10, config=cfg)
+    sources = {m["source"] for m in col.get(include=["metadatas"])["metadatas"]}
+    assert sources == {"b.txt"}

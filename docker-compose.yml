@@ -15,7 +15,7 @@ services:
       LOG_FILE: /data/logs/server.log
     volumes:
       - data:/data
-      - ./text_corpus:/app/corpus:ro
+      - ./data/corpus:/app/corpus:ro
     restart: unless-stopped
 
 volumes:
