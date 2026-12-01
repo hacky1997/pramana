@@ -1,91 +1,143 @@
-# Interface/app.py
+"""HTTP API + web UI."""
+
 from __future__ import annotations
 
-import os
+import re
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Literal
+from pathlib import Path
 
-import uvicorn
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field, field_validator
 
+from legal_rag.api.auth import principal
+from legal_rag.api.ratelimit import TokenBucket
+from legal_rag.api.schemas import ChatRequest, ChatResponse, ChunkOut
 from legal_rag.api.service import rag_service
-from legal_rag.obs.logging import get_logger
+from legal_rag.obs import metrics
+from legal_rag.obs.logging import bind_request, configure_logging, get_logger
+from legal_rag.obs.tracing import setup_tracing
 from legal_rag.settings import get_settings
 
-_CFG = get_settings()
+_S = get_settings()
 logger = get_logger(__name__)
+BASE_DIR = Path(__file__).resolve().parent
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+limiter = TokenBucket(_S.rate_limit_per_min, _S.rate_limit_burst)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    logger.info("Starting up FastAPI application...")
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    configure_logging(_S.log_level, _S.log_format, _S.log_file)
+    setup_tracing()
+    logger.info("starting", extra={"auth_mode": _S.auth_mode})
     rag_service.initialize()
     yield
-    logger.info("Shutting down FastAPI application...")
+    logger.info("shutting down")
 
 
-app = FastAPI(title="Agentic Legal RAG", lifespan=lifespan)
+app = FastAPI(title="Agentic Legal RAG", version="0.2.0", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
-templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
-
-TemplateName = Literal["default_qa", "chain_of_thought_legal", "summarize_statute", "compare_clauses"]
-
-
-class ChatRequest(BaseModel):
-    query: str = Field(..., min_length=1, max_length=_CFG.max_query_chars)
-    top_k: int | None = Field(default=None, ge=1, le=_CFG.max_top_k)
-    template_name: TemplateName = "default_qa"
-    hybrid: bool = False
-    rerank: bool = False
-
-    @field_validator("query")
-    @classmethod
-    def _not_blank(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("query must not be blank")
-        return v
+if _S.cors_origins.strip():
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in _S.cors_origins.split(",") if o.strip()],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
+    )
 
 
-@app.get("/", response_class=HTMLResponse)
-async def get_ui(request: Request):
-    return templates.TemplateResponse(request=request, name="index.html")
+@app.middleware("http")
+async def request_context(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    incoming = request.headers.get("x-request-id", "")
+    request_id = incoming if _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
+    request.state.request_id = request_id
+
+    length = request.headers.get("content-length")
+    if length is not None and (not length.isdigit() or int(length) > _S.max_body_bytes):
+        metrics.HTTP_REJECTS.labels("body_too_large").inc()
+        return JSONResponse({"detail": "Request body too large"}, status_code=413, headers={"X-Request-ID": request_id})
+
+    with bind_request(request_id=request_id, route=request.url.path):
+        response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'"
+    )
+    return response
 
 
-# Plain `def`: FastAPI runs it in a worker thread, so a long agent run does not
-# block the event loop (and /health stays responsive).
-@app.post("/chat")
-def chat_endpoint(request: ChatRequest):
+def caller(request: Request) -> str:
+    """Auth (if enabled) + rate limit. Returns the caller's principal id."""
+    who = principal(request)
+    limiter.check(who)
+    return who
+
+
+def _ready() -> None:
     if not rag_service.is_ready:
         raise HTTPException(status_code=503, detail="Service is still loading models.")
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def ui(request: Request) -> Response:
+    return templates.TemplateResponse(request=request, name="index.html", context={"auth": _S.auth_mode != "none"})
+
+
+# Plain `def`: FastAPI runs it in a worker thread, so a long agent run never blocks the event loop.
+@app.post("/chat", response_model=ChatResponse)
+def chat(body: ChatRequest, request: Request, who: str = Depends(caller)) -> dict[str, object]:
+    _ready()
     try:
-        return rag_service.chat(
-            query=request.query,
-            top_k=request.top_k,
-            template_name=request.template_name,
-            hybrid=request.hybrid,
-            rerank=request.rerank,
-        )
+        return rag_service.chat(body, who, request.state.request_id)
     except (RuntimeError, ValueError, KeyError) as exc:
-        logger.exception("Chat request failed: %s", exc)
+        logger.exception("chat failed")
         raise HTTPException(status_code=500, detail="Internal error while answering the question.") from exc
 
 
-@app.get("/health")
-async def health_check():
-    return {
-        "status": "ok",
+@app.get("/chunks/{chunk_id}", response_model=ChunkOut)
+def get_chunk(chunk_id: str, who: str = Depends(caller)) -> dict[str, object]:
+    _ready()
+    if not re.fullmatch(r"[A-Za-z0-9:_./-]{1,200}", chunk_id):
+        raise HTTPException(status_code=400, detail="Invalid chunk id")
+    chunk = rag_service.get_chunk(chunk_id)
+    if chunk is None:
+        raise HTTPException(status_code=404, detail="Chunk not found")
+    return chunk
+
+
+@app.get("/health", include_in_schema=False)
+async def health() -> dict[str, str]:
+    """Liveness: the process is up."""
+    return {"status": "ok"}
+
+
+@app.get("/ready", include_in_schema=False)
+async def ready() -> JSONResponse:
+    """Readiness: models loaded, index present, which LLM backend is active."""
+    body = {
         "ready": rag_service.is_ready,
         "llm_provider": rag_service.provider_name or None,
+        "embedding_model": rag_service.embedding_model or None,
         "indexed_chunks": rag_service.collection_size,
+        "auth_mode": _S.auth_mode,
     }
+    return JSONResponse(body, status_code=200 if rag_service.is_ready else 503)
 
 
-if __name__ == "__main__":
-    uvicorn.run("legal_rag.api.app:app", host=_CFG.host, port=_CFG.port, reload=False)
+@app.get("/metrics", include_in_schema=False)
+def metrics_endpoint(request: Request) -> Response:
+    if not _S.metrics_public:
+        principal(request)
+    return Response(metrics.render(), media_type="text/plain; version=0.0.4")

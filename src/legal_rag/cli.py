@@ -7,8 +7,9 @@ from __future__ import annotations
 import argparse
 import time
 from collections.abc import Sequence
+from pathlib import Path
 
-from legal_rag.obs.logging import get_logger
+from legal_rag.obs.logging import configure_logging, get_logger
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -111,7 +112,10 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
 def cmd_serve(args: argparse.Namespace, settings: Settings) -> None:
     import uvicorn
 
-    uvicorn.run("legal_rag.api.app:app", host=args.host or settings.host, port=args.port or settings.port)
+    # log_config=None: uvicorn's loggers go through our structured logging setup.
+    uvicorn.run(
+        "legal_rag.api.app:app", host=args.host or settings.host, port=args.port or settings.port, log_config=None
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -136,6 +140,8 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     args = parser.parse_args(argv)
     settings = get_settings()
+    log_file = settings.log_file or (Path("logs/cli.log") if args.command == "chat" else None)
+    configure_logging(settings.log_level, settings.log_format, log_file)
     {"ingest": cmd_ingest, "chat": cmd_chat, "serve": cmd_serve}[args.command](args, settings)
 
 

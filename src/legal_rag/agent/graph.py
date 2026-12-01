@@ -14,6 +14,7 @@ Every loop is bounded, and every node returns instead of raising, so each run re
 
 from __future__ import annotations
 
+import time
 from typing import Any, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -27,6 +28,8 @@ from legal_rag.agent.tools import ToolBox
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
 from legal_rag.obs.logging import get_logger
+from legal_rag.obs.metrics import observe_run
+from legal_rag.obs.tracing import instrument, span
 from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.settings import Settings
 
@@ -94,7 +97,7 @@ def create_agentic_rag_graph(
 
     g = StateGraph(AgenticRAGState)
     for name, fn in nodes.items():
-        g.add_node(name, cast(Any, fn))
+        g.add_node(name, cast(Any, instrument(name, fn)))
 
     g.add_edge(START, "guard")
     g.add_conditional_edges("guard", routes["after_guard"], ["refuse", "policy"])
@@ -118,11 +121,22 @@ def create_agentic_rag_graph(
 
 def run_query(app: Any, state: dict[str, Any], config: Settings) -> dict[str, Any]:
     """Run one query inside a fresh budget scope; attach usage to the result."""
-    with usage.run_scope(config.run_max_llm_calls, config.run_max_tokens, config.run_timeout_s) as scope:
+    t0 = time.perf_counter()
+    with (
+        usage.run_scope(config.run_max_llm_calls, config.run_max_tokens, config.run_timeout_s) as scope,
+        span("rag.query", template=state.get("template_name")),
+    ):
         final: dict[str, Any] = dict(app.invoke(state, config={"recursion_limit": 100}))
     final["usage"] = {
         "llm_calls": scope.usage.calls,
         "prompt_tokens": scope.usage.prompt_tokens,
         "completion_tokens": scope.usage.completion_tokens,
     }
+    seconds = time.perf_counter() - t0
+    observe_run(final, seconds)
+    logger.info(
+        "query finished",
+        extra={"path": final.get("path"), "verdict": final.get("verdict"), "duration_ms": round(seconds * 1000),
+               **final["usage"], "budget_note": final.get("budget_note") or None},
+    )  # fmt: skip
     return final

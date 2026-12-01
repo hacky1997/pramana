@@ -14,7 +14,7 @@ RUN useradd --create-home --uid 10001 app && mkdir -p /data && chown app:app /da
 WORKDIR /app
 COPY --from=build --chown=app:app /app /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 \
-    HOST=0.0.0.0 PORT=8080 LOG_FILE=/data/logs/server.log \
+    HOST=0.0.0.0 PORT=8080 \
     VECTOR_DB_DIR=/data/vector_db MEMORY_DB_PATH=/data/memory.db CORPUS_DIR=/app/corpus \
     HF_HOME=/data/hf
 USER app

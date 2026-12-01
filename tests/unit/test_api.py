@@ -1,48 +1,108 @@
-"""HTTP API: validation and readiness (service stubbed)."""
+"""HTTP API: validation, auth, rate limit, headers, chunks, readiness (service stubbed)."""
 
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
+
+from legal_rag.api import app as app_mod
+from legal_rag.api import auth as auth_mod
+from legal_rag.api.ratelimit import TokenBucket
+from tests.unit.fakes import make_settings
+
+OK = {
+    "answer": "ok [1]", "citations": [], "path": "fast", "route_reason": "", "verdict": "supported",
+    "tool_calls": [], "latency": 0.1, "usage": {"llm_calls": 3}, "web_searches": 0, "llm_provider": "mock",
+    "budget_note": None, "error": None, "request_id": "r", "session_id": "s" * 24,
+}  # fmt: skip
 
 
 @pytest.fixture()
 def api(monkeypatch):
-    from fastapi.testclient import TestClient
-
-    from legal_rag.api import app as app_mod
-
     calls = {}
 
-    def fake_chat(**kwargs):
-        calls.update(kwargs)
-        return {
-            "answer": "ok",
-            "sources": [],
-            "latency": 0.0,
-            "loops": 0,
-            "web_searches": 0,
-            "llm_provider": "mock",
-            "error": None,
-        }
+    def fake_chat(body, who, request_id):
+        calls.update(body=body, who=who, request_id=request_id)
+        return {**OK, "request_id": request_id}
 
     monkeypatch.setattr(app_mod.rag_service, "is_ready", True)
     monkeypatch.setattr(app_mod.rag_service, "chat", fake_chat)
-    return TestClient(app_mod.app), calls, app_mod
+    chunk = {"chunk_id": "abc", "source": "legal/a.txt", "chunk_index": 0, "text": "body"}
+    monkeypatch.setattr(app_mod.rag_service, "get_chunk", lambda cid: chunk if cid == "abc" else None)
+    monkeypatch.setattr(app_mod, "limiter", TokenBucket(per_minute=600, burst=100))
+    return TestClient(app_mod.app), calls
 
 
-def test_api_validates_input(api):
-    client, calls, _ = api
-    assert client.post("/chat", json={"query": ""}).status_code == 422
-    assert client.post("/chat", json={"query": "   "}).status_code == 422
-    assert client.post("/chat", json={"query": "x", "top_k": 0}).status_code == 422
-    assert client.post("/chat", json={"query": "x", "template_name": "agent_grader"}).status_code == 422
-    assert client.post("/chat", json={"query": "x" * 5000}).status_code == 422
+def test_validation(api):
+    client, calls = api
+    bad_bodies = [
+        {"query": ""},
+        {"query": "   "},
+        {"query": "x", "top_k": 0},
+        {"query": "x", "template_name": "agent_grader"},
+        {"query": "x" * 5000},
+        {"query": "x", "session_id": "short"},
+    ]
+    for bad in bad_bodies:
+        assert client.post("/chat", json=bad).status_code == 422, bad
     r = client.post("/chat", json={"query": "What is a contract?", "top_k": 4, "template_name": "compare_clauses"})
     assert r.status_code == 200
-    assert calls["top_k"] == 4 and calls["template_name"] == "compare_clauses"
+    assert calls["body"].top_k == 4 and calls["body"].template_name == "compare_clauses"
 
 
-def test_api_returns_503_until_ready(api, monkeypatch):
-    client, _, app_mod = api
+def test_request_id_and_security_headers(api):
+    client, calls = api
+    r = client.post("/chat", json={"query": "hi"}, headers={"X-Request-ID": "client-req-0001"})
+    assert r.headers["X-Request-ID"] == "client-req-0001" == r.json()["request_id"] == calls["request_id"]
+    assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["X-Frame-Options"] == "DENY"
+    r = client.get("/health", headers={"X-Request-ID": "bad id with spaces"})
+    assert len(r.headers["X-Request-ID"]) == 32  # replaced with a fresh id
+
+
+def test_body_size_limit(api):
+    client, _ = api
+    r = client.post("/chat", content=b"{" + b" " * 20_000 + b"}", headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+
+
+def test_api_key_auth(api, monkeypatch):
+    client, calls = api
+    monkeypatch.setattr(auth_mod, "get_settings", lambda: make_settings(auth_mode="api_key", api_keys="k1,k2"))
+    assert client.post("/chat", json={"query": "hi"}).status_code == 401
+    assert client.post("/chat", json={"query": "hi"}, headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.post("/chat", json={"query": "hi"}, headers={"Authorization": "Bearer k2"}).status_code == 200
+    assert calls["who"].startswith("key:") and "k2" not in calls["who"]
+    assert client.post("/chat", json={"query": "hi"}, headers={"X-API-Key": "k1"}).status_code == 200
+    assert client.get("/chunks/abc").status_code == 401
+
+
+def test_rate_limit(api, monkeypatch):
+    client, _ = api
+    monkeypatch.setattr(app_mod, "limiter", TokenBucket(per_minute=1, burst=2))
+    codes = [client.post("/chat", json={"query": "hi"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    r = client.post("/chat", json={"query": "hi"})
+    assert int(r.headers["Retry-After"]) > 0
+
+
+def test_token_bucket_refills():
+    b = TokenBucket(per_minute=60, burst=1)
+    assert b.take("k", now=0.0) == 0.0
+    assert b.take("k", now=0.1) > 0
+    assert b.take("k", now=1.2) == 0.0  # 1 token/second
+
+
+def test_chunks_and_readiness(api, monkeypatch):
+    client, _ = api
+    assert client.get("/chunks/abc").json()["text"] == "body"
+    assert client.get("/chunks/missing").status_code == 404
+    assert client.get("/health").json() == {"status": "ok"}
     monkeypatch.setattr(app_mod.rag_service, "is_ready", False)
+    assert client.get("/ready").status_code == 503
     assert client.post("/chat", json={"query": "hello"}).status_code == 503
+
+
+def test_metrics_endpoint(api):
+    client, _ = api
+    body = client.get("/metrics").text
+    assert "rag_requests_total" in body and "rag_http_rejects_total" in body

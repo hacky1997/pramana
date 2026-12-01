@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -101,7 +101,21 @@ class Settings(BaseSettings):
     port: int = Field(8080, ge=1, le=65535)
     max_query_chars: int = Field(2000, ge=10)
     max_top_k: int = Field(20, ge=1, le=100)
+    max_body_bytes: int = Field(16_384, ge=1024)
+    # DECISION: auth off by default so a fresh clone runs; turn on for any public deployment.
+    auth_mode: Literal["none", "api_key"] = "none"
+    api_keys: SecretStr = SecretStr(
+        ""
+    )  # comma-separated; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+    # DECISION: in-memory token bucket - correct for one instance; use Redis if you scale out.
+    rate_limit_per_min: int = Field(20, ge=1)
+    rate_limit_burst: int = Field(5, ge=1)
+    cors_origins: str = ""  # comma-separated; empty = same-origin only
+    metrics_public: bool = True
     log_level: str = "INFO"
+    log_format: Literal["json", "console"] = "json"
+    # None = stdout (server). The terminal chat always logs to a file so the conversation stays readable.
+    log_file: Path | None = None
 
     @field_validator("device")
     @classmethod
@@ -111,6 +125,16 @@ class Settings(BaseSettings):
     @property
     def groq_key(self) -> str:
         return self.groq_api_key.get_secret_value()
+
+    @property
+    def api_key_list(self) -> list[str]:
+        return [k.strip() for k in self.api_keys.get_secret_value().split(",") if k.strip()]
+
+    @model_validator(mode="after")
+    def _auth_needs_keys(self) -> Settings:
+        if self.auth_mode == "api_key" and not self.api_key_list:
+            raise ValueError("AUTH_MODE=api_key requires API_KEYS")
+        return self
 
 
 @lru_cache(maxsize=1)

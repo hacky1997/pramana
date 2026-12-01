@@ -12,7 +12,6 @@ services:
       VECTOR_DB_DIR: /data/vector_db
       MEMORY_DB_PATH: /data/memory.db
       CORPUS_DIR: /app/corpus
-      LOG_FILE: /data/logs/server.log
     volumes:
       - data:/data
       - ./data/corpus:/app/corpus:ro

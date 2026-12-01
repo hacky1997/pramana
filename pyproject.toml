@@ -28,10 +28,14 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "jinja2>=3.1",
+    "structlog>=24.1",
+    "prometheus-client>=0.20",
 ]
 
 [project.optional-dependencies]
 local = ["accelerate>=0.29"]  # run a local Qwen checkpoint instead of the Groq API
+# OpenTelemetry traces (also works for Langfuse via its OTLP endpoint)
+otel = ["opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp-proto-http>=1.25"]
 
 [project.scripts]
 legal-rag = "legal_rag.cli:main"
