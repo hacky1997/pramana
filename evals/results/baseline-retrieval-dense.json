@@ -1,16 +1,16 @@
 {
   "meta": {
-    "timestamp": "2026-12-01T06:57:15+00:00",
-    "git_sha": "56e7bfcd052c42af9181c67fdf10688ef20c0510",
+    "timestamp": "2026-12-01T07:34:34+00:00",
+    "git_sha": "617ad069aeb7ec76a8ac65739d99889ede56a736",
     "git_dirty": false,
     "mode": "retrieval",
     "dataset": "evals/datasets/derived.jsonl",
     "dataset_sha256": "5a8294190f65e342308fae24b69bf826ce28df2b5460a0843f9b0ffbddc88c1e",
     "n_items": 44,
     "settings": {
-      "embedding_model": "nlpaueb/legal-bert-base-uncased",
-      "collection": "legal_rag_collection",
-      "indexed_chunks": 174,
+      "embedding_model": "BAAI/bge-small-en-v1.5",
+      "collection": "legal_rag_collection--baai-bge-small-en-v1.5",
+      "indexed_chunks": 176,
       "chunking_strategy": "recursive",
       "chunk_size": 256,
       "top_k": 5,
@@ -21,46 +21,46 @@
   "summary": {
     "overall": {
       "n": 44,
-      "rr": 0.4375,
-      "hit@1": 0.3409,
-      "hit@3": 0.5,
-      "hit@5": 0.5682,
-      "hit@10": 0.6364,
-      "recall@1": 0.3409,
-      "recall@3": 0.5,
-      "recall@5": 0.5682,
-      "recall@10": 0.6364,
-      "latency_p50_s": 0.013,
-      "latency_p95_s": 0.014
+      "rr": 0.8125,
+      "hit@1": 0.7727,
+      "hit@3": 0.8409,
+      "hit@5": 0.8636,
+      "hit@10": 0.8864,
+      "recall@1": 0.7727,
+      "recall@3": 0.8409,
+      "recall@5": 0.8636,
+      "recall@10": 0.8864,
+      "latency_p50_s": 0.009,
+      "latency_p95_s": 0.01
     },
     "by_kind": {
       "factual": {
         "n": 24,
-        "rr": 0.0834,
-        "hit@1": 0.0,
-        "hit@3": 0.125,
-        "hit@5": 0.2083,
-        "hit@10": 0.3333,
-        "recall@1": 0.0,
-        "recall@3": 0.125,
-        "recall@5": 0.2083,
-        "recall@10": 0.3333,
-        "latency_p50_s": 0.013,
-        "latency_p95_s": 0.013
+        "rr": 0.6563,
+        "hit@1": 0.5833,
+        "hit@3": 0.7083,
+        "hit@5": 0.75,
+        "hit@10": 0.7917,
+        "recall@1": 0.5833,
+        "recall@3": 0.7083,
+        "recall@5": 0.75,
+        "recall@10": 0.7917,
+        "latency_p50_s": 0.009,
+        "latency_p95_s": 0.01
       },
       "lookup": {
         "n": 20,
-        "rr": 0.8625,
-        "hit@1": 0.75,
-        "hit@3": 0.95,
+        "rr": 1.0,
+        "hit@1": 1.0,
+        "hit@3": 1.0,
         "hit@5": 1.0,
         "hit@10": 1.0,
-        "recall@1": 0.75,
-        "recall@3": 0.95,
+        "recall@1": 1.0,
+        "recall@3": 1.0,
         "recall@5": 1.0,
         "recall@10": 1.0,
-        "latency_p50_s": 0.013,
-        "latency_p95_s": 0.02
+        "latency_p50_s": 0.009,
+        "latency_p95_s": 0.017
       }
     }
   },
@@ -77,13 +77,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.1236,
+      "latency_s": 0.1336,
       "top_sources": [
         "legal/legal_doc_contract_law.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/legal_doc_contract_law.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_3.txt"
       ]
     },
     {
@@ -98,13 +98,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0142,
+      "latency_s": 0.0103,
       "top_sources": [
         "legal/legal_doc_contract_law.txt",
-        "legal/legal_doc_contract_law.txt",
-        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
@@ -119,34 +119,34 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0136,
+      "latency_s": 0.01,
       "top_sources": [
         "legal/legal_doc_contract_law.txt",
-        "legal/legal_doc_contract_law.txt",
-        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
       "id": "derived:section:legal/legal_doc_contract_law.txt:4",
       "kind": "lookup",
-      "rr": 0.5,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
       "hit@3": 1.0,
       "recall@3": 1.0,
       "hit@5": 1.0,
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0131,
+      "latency_s": 0.0094,
       "top_sources": [
         "legal/legal_doc_contract_law.txt",
-        "legal/legal_doc_contract_law.txt",
-        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
@@ -161,12 +161,12 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0127,
+      "latency_s": 0.0089,
       "top_sources": [
         "legal/legal_doc_corporate_gov.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_1.txt"
       ]
     },
@@ -182,13 +182,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0132,
+      "latency_s": 0.0091,
       "top_sources": [
         "legal/legal_doc_corporate_gov.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_3.txt"
       ]
     },
     {
@@ -203,13 +203,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0129,
+      "latency_s": 0.009,
       "top_sources": [
         "legal/legal_doc_corporate_gov.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_4.txt"
       ]
     },
     {
@@ -224,13 +224,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0128,
+      "latency_s": 0.0092,
       "top_sources": [
         "legal/legal_doc_corporate_gov.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_2.txt",
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
@@ -245,55 +245,55 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0146,
+      "latency_s": 0.0099,
       "top_sources": [
         "legal/legal_doc_data_privacy.txt",
         "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
       "id": "derived:section:legal/legal_doc_data_privacy.txt:2",
       "kind": "lookup",
-      "rr": 0.5,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
       "hit@3": 1.0,
       "recall@3": 1.0,
       "hit@5": 1.0,
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0128,
+      "latency_s": 0.0098,
       "top_sources": [
-        "legal/elaborate_legal_doc_4.txt",
         "legal/legal_doc_data_privacy.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_2.txt",
         "legal/elaborate_legal_doc_4.txt"
       ]
     },
     {
       "id": "derived:section:legal/legal_doc_data_privacy.txt:3",
       "kind": "lookup",
-      "rr": 0.5,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
       "hit@3": 1.0,
       "recall@3": 1.0,
       "hit@5": 1.0,
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0127,
+      "latency_s": 0.0104,
       "top_sources": [
-        "legal/elaborate_legal_doc_4.txt",
         "legal/legal_doc_data_privacy.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_4.txt"
       ]
     },
     {
@@ -308,13 +308,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0132,
+      "latency_s": 0.0093,
       "top_sources": [
         "legal/legal_doc_data_privacy.txt",
         "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "synthetic/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_9.txt",
+        "legal/elaborate_legal_doc_4.txt"
       ]
     },
     {
@@ -329,13 +329,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.013,
+      "latency_s": 0.0088,
       "top_sources": [
         "legal/legal_doc_employment_law.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt"
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
@@ -350,13 +350,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0129,
+      "latency_s": 0.0088,
       "top_sources": [
         "legal/legal_doc_employment_law.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
@@ -371,13 +371,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.013,
+      "latency_s": 0.0091,
       "top_sources": [
         "legal/legal_doc_employment_law.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_3.txt"
       ]
     },
     {
@@ -392,55 +392,55 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0134,
+      "latency_s": 0.0093,
       "top_sources": [
         "legal/legal_doc_employment_law.txt",
-        "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
       "id": "derived:section:legal/legal_doc_ip_law.txt:1",
       "kind": "lookup",
-      "rr": 0.5,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
       "hit@3": 1.0,
       "recall@3": 1.0,
       "hit@5": 1.0,
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0135,
+      "latency_s": 0.0098,
       "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
         "legal/legal_doc_ip_law.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_4.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_3.txt"
       ]
     },
     {
       "id": "derived:section:legal/legal_doc_ip_law.txt:2",
       "kind": "lookup",
-      "rr": 0.25,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
       "hit@5": 1.0,
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0131,
+      "latency_s": 0.0091,
       "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt",
         "legal/legal_doc_ip_law.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
@@ -455,13 +455,13 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0131,
+      "latency_s": 0.0091,
       "top_sources": [
         "legal/legal_doc_ip_law.txt",
         "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
@@ -476,81 +476,123 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0131,
+      "latency_s": 0.0092,
       "top_sources": [
         "legal/legal_doc_ip_law.txt",
         "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
       "id": "derived:case:Ananya Rajput v. Rohan Rajput",
       "kind": "factual",
-      "rr": 0.125,
+      "rr": 0.0,
       "hit@1": 0.0,
       "recall@1": 0.0,
       "hit@3": 0.0,
       "recall@3": 0.0,
       "hit@5": 0.0,
       "recall@5": 0.0,
-      "hit@10": 1.0,
-      "recall@10": 1.0,
-      "latency_s": 0.013,
+      "hit@10": 0.0,
+      "recall@10": 0.0,
+      "latency_s": 0.0102,
       "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
       "id": "derived:case:Aryan Malhotra v. State of Delhi & Anr.",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0129,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0104,
       "top_sources": [
         "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_4.txt"
+        "synthetic/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_7.txt",
+        "synthetic/elaborate_legal_doc_9.txt"
       ]
     },
     {
       "id": "derived:case:Dr. Sameer Hussain v. Medical Council of the State & Anr.",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0134,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0093,
       "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_2.txt"
       ]
     },
     {
       "id": "derived:case:EarthWatch Foundation v. State Pollution Control Board",
       "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0096,
+      "top_sources": [
+        "synthetic/elaborate_legal_doc_1.txt",
+        "synthetic/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_8.txt",
+        "synthetic/elaborate_legal_doc_3.txt"
+      ]
+    },
+    {
+      "id": "derived:case:Himalayan Ecology Forum v. Northern Power Grid Corp.",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0091,
+      "top_sources": [
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_8.txt",
+        "synthetic/elaborate_legal_doc_7.txt"
+      ]
+    },
+    {
+      "id": "derived:case:In Re: Blue-Water Shipping Co. (Insolvency)",
+      "kind": "factual",
       "rr": 0.0,
       "hit@1": 0.0,
       "recall@1": 0.0,
@@ -560,82 +602,19 @@
       "recall@5": 0.0,
       "hit@10": 0.0,
       "recall@10": 0.0,
-      "latency_s": 0.0133,
-      "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_1.txt"
-      ]
-    },
-    {
-      "id": "derived:case:Himalayan Ecology Forum v. Northern Power Grid Corp.",
-      "kind": "factual",
-      "rr": 0.16666666666666666,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 1.0,
-      "recall@10": 1.0,
-      "latency_s": 0.0132,
-      "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_2.txt"
-      ]
-    },
-    {
-      "id": "derived:case:In Re: Blue-Water Shipping Co. (Insolvency)",
-      "kind": "factual",
-      "rr": 0.2,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 1.0,
-      "recall@5": 1.0,
-      "hit@10": 1.0,
-      "recall@10": 1.0,
-      "latency_s": 0.0129,
+      "latency_s": 0.0092,
       "top_sources": [
         "legal/elaborate_legal_doc_2.txt",
         "legal/elaborate_legal_doc_2.txt",
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_2.txt"
       ]
     },
     {
       "id": "derived:case:Income Tax Officer v. Crypto-Asset Management LLP",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0128,
-      "top_sources": [
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt"
-      ]
-    },
-    {
-      "id": "derived:case:MV \"Oceanic Pride\" v. Port Authority of Gujarat",
-      "kind": "factual",
-      "rr": 0.3333333333333333,
+      "rr": 0.5,
       "hit@1": 0.0,
       "recall@1": 0.0,
       "hit@3": 1.0,
@@ -644,33 +623,54 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0128,
+      "latency_s": 0.0096,
       "top_sources": [
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_1.txt"
+      ]
+    },
+    {
+      "id": "derived:case:MV \"Oceanic Pride\" v. Port Authority of Gujarat",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0087,
+      "top_sources": [
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
       "id": "derived:case:Maya Kulkarni v. Tech-Giant Solutions India",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0127,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0093,
       "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_10.txt",
+        "synthetic/elaborate_legal_doc_10.txt",
+        "synthetic/elaborate_legal_doc_9.txt",
         "legal/elaborate_legal_doc_3.txt"
       ]
     },
@@ -686,40 +686,40 @@
       "recall@5": 0.0,
       "hit@10": 0.0,
       "recall@10": 0.0,
-      "latency_s": 0.0127,
+      "latency_s": 0.0102,
       "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
         "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_4.txt"
       ]
     },
     {
       "id": "derived:case:Neha Verma v. TechSphere Solutions",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0127,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0096,
       "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "synthetic/elaborate_legal_doc_10.txt",
+        "synthetic/elaborate_legal_doc_10.txt",
+        "synthetic/elaborate_legal_doc_5.txt",
+        "synthetic/elaborate_legal_doc_8.txt",
+        "synthetic/elaborate_legal_doc_4.txt"
       ]
     },
     {
       "id": "derived:case:NexaCorp Pharmaceuticals Ltd. v. Dr. Arvind Menon",
       "kind": "factual",
-      "rr": 0.14285714285714285,
+      "rr": 0.16666666666666666,
       "hit@1": 0.0,
       "recall@1": 0.0,
       "hit@3": 0.0,
@@ -728,17 +728,80 @@
       "recall@5": 0.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0129,
+      "latency_s": 0.0096,
       "top_sources": [
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
       "id": "derived:case:Re: Green-Line Metro Project (Public Interest Litigation)",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0092,
+      "top_sources": [
+        "legal/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_8.txt",
+        "synthetic/elaborate_legal_doc_2.txt"
+      ]
+    },
+    {
+      "id": "derived:case:Residents of Vatika Village v. Chrome-Tex Industries",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0086,
+      "top_sources": [
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_3.txt"
+      ]
+    },
+    {
+      "id": "derived:case:Riya Sharma v. Metro Builders Pvt. Ltd.",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0092,
+      "top_sources": [
+        "synthetic/elaborate_legal_doc_5.txt",
+        "synthetic/elaborate_legal_doc_9.txt",
+        "synthetic/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_5.txt",
+        "synthetic/elaborate_legal_doc_2.txt"
+      ]
+    },
+    {
+      "id": "derived:case:Skyline Developers Pvt. Ltd. v. Orion Infrastructure Ltd.",
       "kind": "factual",
       "rr": 0.5,
       "hit@1": 0.0,
@@ -749,17 +812,17 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0128,
+      "latency_s": 0.0092,
       "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "synthetic/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "synthetic/elaborate_legal_doc_5.txt"
       ]
     },
     {
-      "id": "derived:case:Residents of Vatika Village v. Chrome-Tex Industries",
+      "id": "derived:case:State of Karnataka v. Vikram Sethi",
       "kind": "factual",
       "rr": 0.0,
       "hit@1": 0.0,
@@ -770,40 +833,19 @@
       "recall@5": 0.0,
       "hit@10": 0.0,
       "recall@10": 0.0,
-      "latency_s": 0.0128,
-      "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_2.txt"
-      ]
-    },
-    {
-      "id": "derived:case:Riya Sharma v. Metro Builders Pvt. Ltd.",
-      "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0129,
+      "latency_s": 0.0091,
       "top_sources": [
         "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_5.txt",
         "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt"
+        "synthetic/elaborate_legal_doc_9.txt"
       ]
     },
     {
-      "id": "derived:case:Skyline Developers Pvt. Ltd. v. Orion Infrastructure Ltd.",
+      "id": "derived:case:State of Kerala v. Thomas Varkey & Ors.",
       "kind": "factual",
-      "rr": 0.2,
+      "rr": 0.25,
       "hit@1": 0.0,
       "recall@1": 0.0,
       "hit@3": 0.0,
@@ -812,17 +854,59 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.013,
+      "latency_s": 0.0093,
       "top_sources": [
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt"
+      ]
+    },
+    {
+      "id": "derived:case:State of Maharashtra v. Rajesh Verma & Ors.",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0087,
+      "top_sources": [
         "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_2.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
+        "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
-      "id": "derived:case:State of Karnataka v. Vikram Sethi",
+      "id": "derived:case:State of Odisha v. East-Coast Mining & Smelters",
+      "kind": "factual",
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.009,
+      "top_sources": [
+        "legal/elaborate_legal_doc_4.txt",
+        "legal/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_8.txt",
+        "synthetic/elaborate_legal_doc_5.txt",
+        "synthetic/elaborate_legal_doc_2.txt"
+      ]
+    },
+    {
+      "id": "derived:case:State v. Arjun Mehta",
       "kind": "factual",
       "rr": 0.3333333333333333,
       "hit@1": 0.0,
@@ -833,139 +917,55 @@
       "recall@5": 1.0,
       "hit@10": 1.0,
       "recall@10": 1.0,
-      "latency_s": 0.0128,
+      "latency_s": 0.0096,
       "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt"
-      ]
-    },
-    {
-      "id": "derived:case:State of Kerala v. Thomas Varkey & Ors.",
-      "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.013,
-      "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt"
-      ]
-    },
-    {
-      "id": "derived:case:State of Maharashtra v. Rajesh Verma & Ors.",
-      "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0131,
-      "top_sources": [
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt"
-      ]
-    },
-    {
-      "id": "derived:case:State of Odisha v. East-Coast Mining & Smelters",
-      "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0129,
-      "top_sources": [
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_1.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_4.txt"
-      ]
-    },
-    {
-      "id": "derived:case:State v. Arjun Mehta",
-      "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0126,
-      "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "synthetic/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_7.txt",
+        "synthetic/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_5.txt"
       ]
     },
     {
       "id": "derived:case:Stellar Communications Ltd. v. Union of India",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0126,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0091,
       "top_sources": [
         "legal/elaborate_legal_doc_2.txt",
         "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_1.txt",
         "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_3.txt"
+        "legal/elaborate_legal_doc_1.txt"
       ]
     },
     {
       "id": "derived:case:Tech-Retail Global v. The Data Protection Authority",
       "kind": "factual",
-      "rr": 0.0,
-      "hit@1": 0.0,
-      "recall@1": 0.0,
-      "hit@3": 0.0,
-      "recall@3": 0.0,
-      "hit@5": 0.0,
-      "recall@5": 0.0,
-      "hit@10": 0.0,
-      "recall@10": 0.0,
-      "latency_s": 0.0127,
+      "rr": 1.0,
+      "hit@1": 1.0,
+      "recall@1": 1.0,
+      "hit@3": 1.0,
+      "recall@3": 1.0,
+      "hit@5": 1.0,
+      "recall@5": 1.0,
+      "hit@10": 1.0,
+      "recall@10": 1.0,
+      "latency_s": 0.0106,
       "top_sources": [
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_3.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "legal/elaborate_legal_doc_4.txt",
+        "synthetic/elaborate_legal_doc_9.txt",
+        "synthetic/elaborate_legal_doc_10.txt",
+        "synthetic/elaborate_legal_doc_1.txt",
+        "synthetic/elaborate_legal_doc_6.txt"
       ]
     },
     {
@@ -980,13 +980,13 @@
       "recall@5": 0.0,
       "hit@10": 0.0,
       "recall@10": 0.0,
-      "latency_s": 0.0132,
+      "latency_s": 0.0104,
       "top_sources": [
-        "legal/elaborate_legal_doc_3.txt",
         "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_2.txt",
-        "legal/elaborate_legal_doc_4.txt",
-        "legal/elaborate_legal_doc_1.txt"
+        "synthetic/elaborate_legal_doc_3.txt",
+        "synthetic/elaborate_legal_doc_8.txt",
+        "synthetic/elaborate_legal_doc_2.txt",
+        "synthetic/elaborate_legal_doc_9.txt"
       ]
     }
   ]
