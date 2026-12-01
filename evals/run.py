@@ -151,7 +151,8 @@ def main() -> None:
     meta: dict[str, Any] = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_sha": _git("rev-parse", "HEAD"),
-        "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        # results files themselves don't make a run "dirty"
+        "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!evals/results")),
         "mode": args.mode,
         "dataset": args.dataset,
         "dataset_sha256": _sha256(args.dataset),
