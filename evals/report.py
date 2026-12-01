@@ -93,9 +93,9 @@ def build() -> str:
         lines += [
             "**Full system** (LLM in the loop; `verified` is an LLM-judged grounding check, not accuracy)",
             "",
-            "| run | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) "
+            "| run | items | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) "
             "| p50 / p95 latency |",
-            "|---|---|---|---|---|---|---|---|",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for name, r in full:
             s, o = r["meta"]["settings"], r["summary"]["overall"]
@@ -106,7 +106,8 @@ def build() -> str:
                 llm = f"{s.get('llm_provider')}: {llm}"
             hit = o.get("evidence_hit", o.get("context_hit"))  # older runs used "context_hit"
             lines.append(
-                f"| `{name[:-5]}` | {s['embedding_model'].split('/')[-1]} | {llm} | {_fmt(o.get('answer_coverage'))} | "
+                f"| `{name[:-5]}` | {o.get('n', '?')} | {s['embedding_model'].split('/')[-1]} | {llm} | "
+                f"{_fmt(o.get('answer_coverage'))} | "
                 f"{_fmt(hit)} | {_fmt(o.get('verified'))} | {o.get('llm_calls', 0):.1f} | "
                 f"{o.get('latency_p50_s', 0):.1f}s / {o.get('latency_p95_s', 0):.1f}s |"
             )

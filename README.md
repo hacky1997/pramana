@@ -53,12 +53,37 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261201-072607-959e9eb-retrieval-dense-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | dense | 176 | 77% | 86% | 0.81 | 58% | 75% |
 | `20261201-073409-8db5c6e-retrieval-hybrid-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | hybrid | 176 | 80% | 93% | 0.85 | 62% | 88% |
 | `20261201-073434-617ad06-retrieval-dense-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | dense | 176 | 77% | 86% | 0.81 | 58% | 75% |
+| `20261201-120052-8c60177-retrieval-hybrid-bge-small-en-v1.5` | BAAI/bge-small-en-v1.5 | hybrid | 176 | 80% | 93% | 0.85 | 62% | 88% |
 
 **Full system** (LLM in the loop; `verified` is an LLM-judged grounding check, not accuracy)
 
-| run | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) | p50 / p95 latency |
+| run | items | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) | p50 / p95 latency |
+|---|---|---|---|---|---|---|---|---|
+| `20261201-072510-56e7bfc-full-hybrid-legalbert-groq` | 44 | legal-bert-base-uncased | qwen/qwen3.8-27b | 54% | 73% | – | 4.8 | 35.1s / 71.2s |
+| `20261201-115843-a22787a-full-hybrid-bge-cerebras` | 25 | bge-small-en-v1.5 | cerebras: qwen-3.8-27b | 96% | 88% | 100% | 4.7 | 2.3s / 4.4s |
+
+**Sweep: `derived.jsonl`** (44 items, BAAI/bge-small-en-v1.5, recursive chunking; top 5 of 30 grid points by recall@5, current default marked; `sweep-derived-20261201-120918-79f195b`)
+
+| chunk size | overlap | alpha | chunks | hit@1 | recall@5 | recall@10 | MRR |
 |---|---|---|---|---|---|---|---|
-| `20261201-072510-56e7bfc-full-hybrid-legalbert-groq` | legal-bert-base-uncased | qwen/qwen3.8-27b | 54% | 73% | – | 4.8 | 35.1s / 71.2s |
+| 128 | 32 | 0.8 | 455 | 77% | 100% | 100% | 0.88 |
+| 128 | 32 | 0.6 | 455 | 73% | 100% | 100% | 0.85 |
+| 128 | 0 | 0.8 | 352 | 70% | 100% | 100% | 0.84 |
+| 128 | 0 | 0.4 | 352 | 68% | 100% | 100% | 0.83 |
+| 128 | 0 | 0.6 | 352 | 66% | 100% | 100% | 0.83 |
+| 256 | 32 | 0.6 ← default | 176 | 80% | 93% | 93% | 0.85 |
+
+**Sweep: `iltur_lsi_test.jsonl`** (300 items, BAAI/bge-small-en-v1.5, recursive chunking; top 5 of 30 grid points by recall@5, current default marked; `sweep-iltur-lsi-20261201-120835-0f4ebc8`)
+
+| chunk size | overlap | alpha | chunks | hit@1 | recall@5 | recall@10 | MRR |
+|---|---|---|---|---|---|---|---|
+| 512 | 0 | 1.0 | 100 | 0% | 13% | 19% | 0.01 |
+| 512 | 32 | 1.0 | 100 | 0% | 13% | 19% | 0.01 |
+| 128 | 0 | 1.0 | 119 | 2% | 13% | 20% | 0.03 |
+| 256 | 32 | 1.0 | 102 | 0% | 12% | 19% | 0.01 |
+| 256 | 0 | 1.0 | 102 | 0% | 12% | 19% | 0.01 |
+| 256 | 32 | 0.6 ← default | 102 | 1% | 8% | 15% | 0.02 |
+| *most-cited sections, no retrieval* | | | | 0% | 29% | 40% | 0.03 |
 
 Each row links to a file in `evals/results/` with the git SHA, dataset hash and full settings.
 <!-- results:end -->

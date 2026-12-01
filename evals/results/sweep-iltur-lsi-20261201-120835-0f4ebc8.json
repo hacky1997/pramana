@@ -1,0 +1,623 @@
+{
+  "meta": {
+    "timestamp": "2026-12-01T12:08:35+00:00",
+    "git_sha": "0f4ebc8e7536ffdb28273e6afa6c5fca9d5b81fd",
+    "git_dirty": false,
+    "mode": "sweep",
+    "dataset": "evals/datasets/external/iltur_lsi_test.jsonl",
+    "dataset_sha256": "b7afa481c2394e09417b5809407af5cfbe7fbf21d2a1f53376e89555e1bdb571",
+    "n_items": 300,
+    "corpus": "data/external/iltur_lsi/corpus",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "chunking_strategy": "recursive",
+    "exact_ref_boost": 0.15,
+    "candidate_pool": 30,
+    "defaults": {
+      "chunk_size": 256,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.6
+    }
+  },
+  "grid": [
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.2,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0206,
+        "hit@1": 0.01,
+        "hit@3": 0.0267,
+        "hit@5": 0.04,
+        "hit@10": 0.0433,
+        "recall@1": 0.0229,
+        "recall@3": 0.0518,
+        "recall@5": 0.0895,
+        "recall@10": 0.1445,
+        "latency_p50_s": 0.029,
+        "latency_p95_s": 0.083
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.4,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0209,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.04,
+        "hit@10": 0.0433,
+        "recall@1": 0.0229,
+        "recall@3": 0.0552,
+        "recall@5": 0.0902,
+        "recall@10": 0.1451,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.041
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.6,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0219,
+        "hit@1": 0.01,
+        "hit@3": 0.0333,
+        "hit@5": 0.04,
+        "hit@10": 0.0433,
+        "recall@1": 0.0237,
+        "recall@3": 0.0617,
+        "recall@5": 0.0931,
+        "recall@10": 0.149,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.8,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0237,
+        "hit@1": 0.0133,
+        "hit@3": 0.0367,
+        "hit@5": 0.0367,
+        "hit@10": 0.0433,
+        "recall@1": 0.0276,
+        "recall@3": 0.0728,
+        "recall@5": 0.0858,
+        "recall@10": 0.1561,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.04
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 1.0,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0293,
+        "hit@1": 0.0167,
+        "hit@3": 0.0367,
+        "hit@5": 0.04,
+        "hit@10": 0.0667,
+        "recall@1": 0.044,
+        "recall@3": 0.0978,
+        "recall@5": 0.1255,
+        "recall@10": 0.1966,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.039
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.2,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0224,
+        "hit@1": 0.0133,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0433,
+        "recall@1": 0.0246,
+        "recall@3": 0.0591,
+        "recall@5": 0.0834,
+        "recall@10": 0.138,
+        "latency_p50_s": 0.008,
+        "latency_p95_s": 0.041
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.4,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0224,
+        "hit@1": 0.0133,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0433,
+        "recall@1": 0.0246,
+        "recall@3": 0.0591,
+        "recall@5": 0.0837,
+        "recall@10": 0.139,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.6,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0229,
+        "hit@1": 0.0133,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0433,
+        "recall@1": 0.0268,
+        "recall@3": 0.0594,
+        "recall@5": 0.0856,
+        "recall@10": 0.1395,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.044
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.8,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0236,
+        "hit@1": 0.0133,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0433,
+        "recall@1": 0.0321,
+        "recall@3": 0.0654,
+        "recall@5": 0.088,
+        "recall@10": 0.1494,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 128,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 1.0,
+      "chunks": 119,
+      "overall": {
+        "n": 300,
+        "rr": 0.0217,
+        "hit@1": 0.01,
+        "hit@3": 0.0267,
+        "hit@5": 0.0367,
+        "hit@10": 0.0533,
+        "recall@1": 0.0356,
+        "recall@3": 0.09,
+        "recall@5": 0.1132,
+        "recall@10": 0.1839,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.2,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0224,
+        "hit@1": 0.0133,
+        "hit@3": 0.0233,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0227,
+        "recall@3": 0.052,
+        "recall@5": 0.0842,
+        "recall@10": 0.1448,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.037
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.4,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0223,
+        "hit@1": 0.0133,
+        "hit@3": 0.0233,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0227,
+        "recall@3": 0.0492,
+        "recall@5": 0.0854,
+        "recall@10": 0.1448,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.037
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.6,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0223,
+        "hit@1": 0.0133,
+        "hit@3": 0.0233,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0237,
+        "recall@3": 0.0501,
+        "recall@5": 0.0857,
+        "recall@10": 0.1486,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.8,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0221,
+        "hit@1": 0.0133,
+        "hit@3": 0.0233,
+        "hit@5": 0.0333,
+        "hit@10": 0.0467,
+        "recall@1": 0.0245,
+        "recall@3": 0.0554,
+        "recall@5": 0.0844,
+        "recall@10": 0.1552,
+        "latency_p50_s": 0.008,
+        "latency_p95_s": 0.042
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 1.0,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0119,
+        "hit@1": 0.0,
+        "hit@3": 0.0167,
+        "hit@5": 0.03,
+        "hit@10": 0.0433,
+        "recall@1": 0.0268,
+        "recall@3": 0.0809,
+        "recall@5": 0.1218,
+        "recall@10": 0.186,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.037
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.2,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0226,
+        "hit@1": 0.0133,
+        "hit@3": 0.0267,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0227,
+        "recall@3": 0.0559,
+        "recall@5": 0.0842,
+        "recall@10": 0.1421,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.04
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.4,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0226,
+        "hit@1": 0.0133,
+        "hit@3": 0.0267,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0227,
+        "recall@3": 0.0531,
+        "recall@5": 0.0847,
+        "recall@10": 0.1444,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.6,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0223,
+        "hit@1": 0.0133,
+        "hit@3": 0.0233,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0248,
+        "recall@3": 0.0517,
+        "recall@5": 0.0845,
+        "recall@10": 0.147,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.8,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0221,
+        "hit@1": 0.0133,
+        "hit@3": 0.0233,
+        "hit@5": 0.0333,
+        "hit@10": 0.0467,
+        "recall@1": 0.0267,
+        "recall@3": 0.0552,
+        "recall@5": 0.083,
+        "recall@10": 0.1553,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.037
+      }
+    },
+    {
+      "chunk_size": 256,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 1.0,
+      "chunks": 102,
+      "overall": {
+        "n": 300,
+        "rr": 0.0119,
+        "hit@1": 0.0,
+        "hit@3": 0.0167,
+        "hit@5": 0.03,
+        "hit@10": 0.0433,
+        "recall@1": 0.0268,
+        "recall@3": 0.0817,
+        "recall@5": 0.1227,
+        "recall@10": 0.186,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.2,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0215,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0216,
+        "recall@3": 0.061,
+        "recall@5": 0.0819,
+        "recall@10": 0.1412,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.4,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0216,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0199,
+        "recall@3": 0.0593,
+        "recall@5": 0.0808,
+        "recall@10": 0.1425,
+        "latency_p50_s": 0.008,
+        "latency_p95_s": 0.039
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.6,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0214,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0467,
+        "recall@1": 0.0212,
+        "recall@3": 0.0598,
+        "recall@5": 0.0779,
+        "recall@10": 0.1453,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.039
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 0.8,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0225,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0467,
+        "recall@1": 0.0256,
+        "recall@3": 0.0647,
+        "recall@5": 0.0867,
+        "recall@10": 0.1522,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 0,
+      "hybrid_alpha": 1.0,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0146,
+        "hit@1": 0.0,
+        "hit@3": 0.0233,
+        "hit@5": 0.0333,
+        "hit@10": 0.0467,
+        "recall@1": 0.0265,
+        "recall@3": 0.0911,
+        "recall@5": 0.1259,
+        "recall@10": 0.1891,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.039
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.2,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0215,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0216,
+        "recall@3": 0.061,
+        "recall@5": 0.0819,
+        "recall@10": 0.1412,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.4,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0216,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.04,
+        "hit@10": 0.0467,
+        "recall@1": 0.0199,
+        "recall@3": 0.0593,
+        "recall@5": 0.0808,
+        "recall@10": 0.1425,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.039
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.6,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0214,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0467,
+        "recall@1": 0.0212,
+        "recall@3": 0.0598,
+        "recall@5": 0.0779,
+        "recall@10": 0.1453,
+        "latency_p50_s": 0.008,
+        "latency_p95_s": 0.054
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 0.8,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0225,
+        "hit@1": 0.01,
+        "hit@3": 0.03,
+        "hit@5": 0.0367,
+        "hit@10": 0.0467,
+        "recall@1": 0.0256,
+        "recall@3": 0.0647,
+        "recall@5": 0.0867,
+        "recall@10": 0.1522,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    },
+    {
+      "chunk_size": 512,
+      "chunk_overlap": 32,
+      "hybrid_alpha": 1.0,
+      "chunks": 100,
+      "overall": {
+        "n": 300,
+        "rr": 0.0146,
+        "hit@1": 0.0,
+        "hit@3": 0.0233,
+        "hit@5": 0.0333,
+        "hit@10": 0.0467,
+        "recall@1": 0.0265,
+        "recall@3": 0.0911,
+        "recall@5": 0.1259,
+        "recall@10": 0.1891,
+        "latency_p50_s": 0.007,
+        "latency_p95_s": 0.038
+      }
+    }
+  ]
+}
