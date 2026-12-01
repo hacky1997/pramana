@@ -76,7 +76,9 @@ class GroqProvider:
             )
         except groq.APIError as exc:
             raise LLMError(f"Groq request failed ({type(exc).__name__}): {exc}") from exc
-        text = (resp.choices[0].message.content or "").strip() if resp.choices else ""
+        text = (resp.choices[0].message.content or "") if resp.choices else ""
+        # Some hosted models emit their reasoning inline; never pass it on as the answer.
+        text = re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.S).strip()
         if not text:
             raise LLMError("Groq returned an empty completion.")
         return text

@@ -50,9 +50,10 @@ _SCHEMA: Dict[str, tuple[Any, Callable[[str], Any]]] = {
     # folder exists, else the mock provider. Keeps a fresh clone bootable.
     "LLM_PROVIDER": ("auto", str),
     "GROQ_API_KEY": ("", str),
-    # DECISION: an 8B instant model for the many short agent calls (routing,
-    # grading, rewriting); set GROQ_MODEL to a larger model for answer quality.
-    "GROQ_MODEL": ("llama-3.1-8b-instant", str),
+    # DECISION: a non-reasoning chat model. Agent control calls (routing, grading)
+    # use 4-8 token budgets; reasoning models (e.g. openai/gpt-oss-*) spend those
+    # on hidden reasoning and return empty content.
+    "GROQ_MODEL": ("qwen/qwen3.8-27b", str),
     "GROQ_TIMEOUT": (60.0, float),
     "LOCAL_QWEN_MODEL_DIR": ("./Qwen2.5-1.5B-Instruct", str),
     "MAX_NEW_TOKENS": (512, int),
