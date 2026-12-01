@@ -20,7 +20,8 @@ from rich.table import Table
 from legal_rag.ingest.chunking import get_chunker
 from legal_rag.ingest.readers import list_corpus_files, read_file
 from legal_rag.obs.logging import get_logger
-from legal_rag.retrieval.embeddings import embed_texts, load_embedding_model
+from legal_rag.retrieval.embeddings import load_embedder
+from legal_rag.retrieval.store import collection_name, open_collection
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -53,21 +54,15 @@ def run_ingest(
         logger.warning("No files found in corpus dir: %s", config.corpus_dir)
         return
 
-    client = chromadb.PersistentClient(path=str(config.vector_db_dir))
-
+    embedder = load_embedder(config.embedding_model, config.device)
     if force:
-        logger.info("--force set: deleting and recreating collection '%s'", config.chroma_collection_name)
+        name = collection_name(config.chroma_collection_name, embedder.model_name)
+        logger.info("--force set: deleting and recreating collection '%s'", name)
         try:
-            client.delete_collection(config.chroma_collection_name)
+            chromadb.PersistentClient(path=str(config.vector_db_dir)).delete_collection(name)
         except (ValueError, chromadb.errors.NotFoundError):
             logger.info("Collection did not exist; nothing to delete.")
-
-    collection = client.get_or_create_collection(
-        name=config.chroma_collection_name,
-        metadata={"hnsw:space": "cosine"},
-    )
-
-    embed_model, embed_tokenizer = load_embedding_model(config.embedding_model, config.device)
+    collection = open_collection(config, embedder)
 
     summary_rows = []
 
@@ -129,7 +124,7 @@ def run_ingest(
                 removed = len(stale)
 
             if texts:
-                embeddings = embed_texts(texts, embed_model, embed_tokenizer, config.device)
+                embeddings = embedder.embed_documents(texts)
                 collection.upsert(ids=ids, embeddings=embeddings.tolist(), documents=texts, metadatas=metas)
                 ingested = len(texts)
 

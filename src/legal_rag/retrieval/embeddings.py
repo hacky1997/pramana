@@ -1,150 +1,131 @@
 """
-ingest/generate_embeddings.py - LegalBERT embedding module.
+Text embedders.
 
-Loads nlpaueb/legal-bert-base-uncased and exposes functions to embed lists of
-text chunks or individual queries via mean-pooling over token embeddings.
-Does NOT persist anything - callers receive numpy arrays.
+* ``SentenceTransformerEmbedder`` - retrieval-trained models (default: BGE-small).
+  Some models expect an instruction prefix on *queries only*; see QUERY_PREFIXES.
+* ``MeanPoolEmbedder`` - legacy path for plain encoders such as LegalBERT
+  (an MLM, not trained for retrieval). Kept so the two can be compared in evals.
 
-Inputs:  List[str] of text chunks, or a single query string.
-Outputs: np.ndarray of shape [N, 768] (batch) or [768,] (single query).
+All embedders return L2-normalised float32 vectors, so cosine == dot product.
 """
 
-import logging
-from typing import Any
+from __future__ import annotations
+
+import threading
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 import numpy as np
-import torch
-from tqdm import tqdm
-from transformers import AutoModel, AutoTokenizer
+import numpy.typing as npt
 
-logger = logging.getLogger(__name__)
+from legal_rag.obs.logging import get_logger
 
-# Module-level singletons - populated on first call to load_embedding_model()
-_model_cache: dict = {}
+logger = get_logger(__name__)
 
+Vectors = npt.NDArray[np.float32]
 
-def load_embedding_model(
-    model_name: str,
-    device: str,
-) -> tuple[Any, Any]:
-    """Load (or return cached) the embedding model and tokenizer.
+# From each model's card. Documents are embedded without a prefix.
+QUERY_PREFIXES: dict[str, str] = {
+    "BAAI/bge-small-en-v1.5": "Represent this sentence for searching relevant passages: ",
+    "BAAI/bge-base-en-v1.5": "Represent this sentence for searching relevant passages: ",
+}
 
-    Args:
-        model_name: HuggingFace model identifier, e.g. 'nlpaueb/legal-bert-base-uncased'.
-        device:     Target device string: 'cuda', 'mps', or 'cpu'.
-
-    Returns:
-        Tuple of (model, tokenizer) ready for inference.
-    """
-    cache_key = (model_name, device)
-    if cache_key in _model_cache:
-        logger.debug("Returning cached embedding model: %s", model_name)
-        return _model_cache[cache_key]
-
-    logger.info("Loading embedding model '%s' onto device '%s'", model_name, device)
-    try:
-        tokenizer = AutoTokenizer.from_pretrained(model_name)
-        model = AutoModel.from_pretrained(model_name)
-        model.eval()
-        model.to(device)
-        _model_cache[cache_key] = (model, tokenizer)
-        logger.info("Embedding model loaded. Parameters: %d M", sum(p.numel() for p in model.parameters()) // 1_000_000)
-        return model, tokenizer
-    except Exception as exc:
-        raise RuntimeError(f"Failed to load embedding model '{model_name}': {exc}") from exc
+# Plain encoders that need manual mean pooling (no sentence-transformers config).
+MEAN_POOL_MODELS = {"nlpaueb/legal-bert-base-uncased"}
 
 
-def mean_pool(
-    token_embeddings: torch.Tensor,
-    attention_mask: torch.Tensor,
-) -> torch.Tensor:
-    """Compute mean-pooled sentence embeddings from token-level outputs.
+class Embedder(Protocol):
+    model_name: str
+    dim: int
 
-    Expands the attention mask to match the embedding dimension, masks out
-    padding tokens, sums, and divides by the actual (non-padding) token count.
+    def embed_documents(self, texts: Sequence[str]) -> Vectors: ...
 
-    Args:
-        token_embeddings: Shape [batch, seq_len, hidden_size].
-        attention_mask:   Shape [batch, seq_len] - 1 for real tokens, 0 for padding.
-
-    Returns:
-        torch.Tensor of shape [batch, hidden_size].
-    """
-    mask_expanded = attention_mask.unsqueeze(-1).expand(token_embeddings.size()).float()
-    sum_embeddings = torch.sum(token_embeddings * mask_expanded, dim=1)
-    sum_mask = torch.clamp(mask_expanded.sum(dim=1), min=1e-9)
-    return sum_embeddings / sum_mask
+    def embed_query(self, text: str) -> Vectors: ...
 
 
-def embed_texts(
-    texts: list[str],
-    model: Any,
-    tokenizer: Any,
-    device: str,
-    batch_size: int = 16,
-) -> np.ndarray:
-    """Embed a list of text strings using the provided model.
-
-    Processes in batches, applies mean pooling, and L2-normalises each vector.
-
-    Args:
-        texts:      List of strings to embed.
-        model:      Loaded AutoModel (already on device, in eval mode).
-        tokenizer:  Corresponding AutoTokenizer.
-        device:     Device string.
-        batch_size: Number of texts per inference batch.
-
-    Returns:
-        np.ndarray of shape [len(texts), hidden_size] - unit-normalised vectors.
-    """
-    if not texts:
-        raise ValueError("embed_texts received an empty list.")
-
-    all_embeddings: list[np.ndarray] = []
-
-    with torch.no_grad():
-        # Progress bar only for real batch jobs; per-query calls would spam stderr/the log.
-        for i in tqdm(range(0, len(texts), batch_size), desc="Embedding batches", disable=len(texts) <= batch_size):
-            batch = texts[i : i + batch_size]
-            encoded = tokenizer(
-                batch,
-                max_length=512,
-                truncation=True,
-                padding=True,
-                return_tensors="pt",
-            )
-            encoded = {k: v.to(device) for k, v in encoded.items()}
-            outputs = model(**encoded)
-            pooled = mean_pool(outputs.last_hidden_state, encoded["attention_mask"])
-            # L2 normalise
-            norms = pooled.norm(p=2, dim=1, keepdim=True).clamp(min=1e-9)
-            normalised = (pooled / norms).cpu().numpy()
-            all_embeddings.append(normalised)
-
-    result = np.vstack(all_embeddings)
-    logger.debug("Embedded %d texts → shape %s", len(texts), result.shape)
-    return result
+def _normalise(v: npt.NDArray[Any]) -> Vectors:
+    v = np.asarray(v, dtype=np.float32)
+    norms = np.linalg.norm(v, axis=-1, keepdims=True)
+    out: Vectors = (v / np.clip(norms, 1e-9, None)).astype(np.float32)
+    return out
 
 
-def embed_query(
-    query: str,
-    model: Any,
-    tokenizer: Any,
-    device: str,
-) -> np.ndarray:
-    """Embed a single query string.
+class SentenceTransformerEmbedder:
+    def __init__(self, model_name: str, device: str, batch_size: int = 32) -> None:
+        from sentence_transformers import SentenceTransformer
 
-    Args:
-        query:     Query text.
-        model:     Loaded AutoModel.
-        tokenizer: Corresponding AutoTokenizer.
-        device:    Device string.
+        self.model_name = model_name
+        self._model = SentenceTransformer(model_name, device=device)
+        self.dim = int(self._model.get_sentence_embedding_dimension() or 0)
+        self._batch = batch_size
+        self._prefix = QUERY_PREFIXES.get(model_name, "")
 
-    Returns:
-        np.ndarray of shape [hidden_size,] - unit-normalised vector.
-    """
-    if not query or not query.strip():
-        raise ValueError("embed_query received an empty query string.")
+    def _encode(self, texts: Sequence[str]) -> Vectors:
+        out = self._model.encode(
+            list(texts),
+            batch_size=self._batch,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=len(texts) > 64,
+        )
+        return _normalise(out)
 
-    embeddings = embed_texts([query], model, tokenizer, device, batch_size=1)
-    return embeddings[0]
+    def embed_documents(self, texts: Sequence[str]) -> Vectors:
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        return self._encode(texts)
+
+    def embed_query(self, text: str) -> Vectors:
+        vec: Vectors = self._encode([self._prefix + text])[0]
+        return vec
+
+
+class MeanPoolEmbedder:
+    def __init__(self, model_name: str, device: str, batch_size: int = 16) -> None:
+        from transformers import AutoModel, AutoTokenizer
+
+        self.model_name = model_name
+        self._device = device
+        self._tok: Any = AutoTokenizer.from_pretrained(model_name)
+        model: Any = AutoModel.from_pretrained(model_name)
+        self._model = model.to(device)
+        self._model.eval()
+        self.dim = int(self._model.config.hidden_size)
+        self._batch = batch_size
+
+    def embed_documents(self, texts: Sequence[str]) -> Vectors:
+        import torch
+
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        out: list[npt.NDArray[Any]] = []
+        with torch.no_grad():
+            for i in range(0, len(texts), self._batch):
+                enc = self._tok(
+                    list(texts[i : i + self._batch]), max_length=512, truncation=True, padding=True, return_tensors="pt"
+                )
+                enc = {k: v.to(self._device) for k, v in enc.items()}
+                hidden = self._model(**enc).last_hidden_state
+                mask = enc["attention_mask"].unsqueeze(-1).float()
+                pooled = (hidden * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
+                out.append(pooled.cpu().numpy())
+        return _normalise(np.vstack(out))
+
+    def embed_query(self, text: str) -> Vectors:
+        vec: Vectors = self.embed_documents([text])[0]
+        return vec
+
+
+_cache: dict[tuple[str, str], Embedder] = {}
+_lock = threading.Lock()
+
+
+def load_embedder(model_name: str, device: str) -> Embedder:
+    """Load (once per process) the embedder for ``model_name``."""
+    key = (model_name, device)
+    with _lock:
+        if key not in _cache:
+            logger.info("Loading embedding model %s on %s", model_name, device)
+            cls = MeanPoolEmbedder if model_name in MEAN_POOL_MODELS else SentenceTransformerEmbedder
+            _cache[key] = cls(model_name, device)
+        return _cache[key]

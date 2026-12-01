@@ -91,12 +91,12 @@ plugins = ["pydantic.mypy"]
 
 # Strict typing is switched on per package as it is rewritten (P2: retrieval, P3: agent).
 [[tool.mypy.overrides]]
-module = ["legal_rag.llm.*", "legal_rag.settings"]
+module = ["legal_rag.llm.*", "legal_rag.retrieval.*", "legal_rag.agent.*", "legal_rag.settings"]
 strict = true
 
 # TEMPORARY: relaxed until each package is rewritten; delete entries as they go strict.
 [[tool.mypy.overrides]]
-module = ["legal_rag.agent.*", "legal_rag.retrieval.*", "legal_rag.ingest.*", "legal_rag.memory.*",
+module = ["legal_rag.ingest.*", "legal_rag.memory.*",
           "legal_rag.api.*", "legal_rag.web.*", "legal_rag.cli"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false

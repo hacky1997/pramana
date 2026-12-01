@@ -5,8 +5,8 @@ __pycache__/
 .git/
 .DS_Store
 .env
-vector_db/
-results/
+/vector_db/
+/results/
 server.log
 # secrets / local state
 API_KEYS.txt

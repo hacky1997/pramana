@@ -69,7 +69,18 @@ class Settings(BaseSettings):
     chunking_strategy: str = "recursive"
 
     # ── Agent ─────────────────────────────────────────────────────────────
-    max_rewrite_loops: int = Field(2, ge=0, le=5)
+    # Fast path: query rewrites before escalating to the agent.
+    max_rewrite_loops: int = Field(1, ge=0, le=5)
+    max_agent_steps: int = Field(6, ge=1, le=20)
+    max_evidence_chunks: int = Field(8, ge=1, le=20)
+    # Answer + verify attempts (1 = no retry). Bounded: never loops.
+    max_verify_attempts: int = Field(2, ge=1, le=3)
+    verify_answers: bool = True
+
+    # ── Per-request budget ────────────────────────────────────────────────
+    run_max_llm_calls: int = Field(24, ge=4, le=200)
+    run_max_tokens: int = Field(60_000, ge=1_000)
+    run_timeout_s: float = Field(90.0, ge=5.0)
 
     # ── Web search ────────────────────────────────────────────────────────
     web_search_enabled: bool = True

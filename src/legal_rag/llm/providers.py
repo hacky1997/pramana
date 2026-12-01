@@ -1,29 +1,33 @@
 """
-generate/providers.py - pluggable LLM backends.
+Pluggable LLM backends.
 
-  * GroqProvider      - hosted API (default when GROQ_API_KEY is set; fast).
-  * LocalQwenProvider - local Hugging Face CausalLM folder (offline, slow on CPU).
+  * GroqProvider      - hosted API (default when GROQ_API_KEY is set).
+  * LocalQwenProvider - local Hugging Face checkpoint (offline, slow on CPU).
   * MockProvider      - deterministic stand-in so the app boots and tests run
-                        without credentials. Its output is always labelled.
+                        without credentials. Its answers are always labelled.
 
-Every provider raises ``LLMError`` on failure; callers decide the fallback.
-Nothing here returns an error *string* as if it were model output.
+Every provider raises ``LLMError`` on failure (never returns an error string as
+if it were output) and records token usage into the current run scope.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from legal_rag.llm import usage
 from legal_rag.obs.logging import get_logger
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
 
 Message = tuple[str, str]
+ChatMessage = dict[str, Any]
 
 MOCK_PREFIX = "[MOCK LLM - no GROQ_API_KEY or local model configured]"
 
@@ -32,20 +36,72 @@ class LLMError(RuntimeError):
     """Raised when an LLM backend fails to produce a completion."""
 
 
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+    error: str | None = None  # set when the model emitted unparsable arguments
+
+
+@dataclass
+class AssistantTurn:
+    content: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+    def as_message(self) -> ChatMessage:
+        msg: ChatMessage = {"role": "assistant", "content": self.content}
+        if self.tool_calls:
+            msg["tool_calls"] = [
+                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+                for c in self.tool_calls
+            ]
+        return msg
+
+
 class LLMProvider(Protocol):
     name: str
 
     def complete(
-        self,
-        messages: Sequence[Message],
-        max_tokens: int,
-        temperature: float,
-        task: str | None = None,
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str: ...
 
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]: ...
 
-def _to_chat(messages: Sequence[Message]) -> list[dict[str, str]]:
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn: ...
+
+
+_THINK_RE = re.compile(r"<think>.*?(?:</think>|$)", re.S)
+
+
+def strip_reasoning(text: str) -> str:
+    """Remove inline reasoning blocks some models emit: closed, unclosed (truncated),
+    or an orphan closing tag whose opening tag was in the prompt template."""
+    text = _THINK_RE.sub("", text)
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    return text.strip()
+
+
+def _to_chat(messages: Sequence[Message]) -> list[ChatMessage]:
     return [{"role": role, "content": content} for role, content in messages]
+
+
+def _parse_tool_calls(raw: Sequence[Any]) -> list[ToolCall]:
+    calls: list[ToolCall] = []
+    for c in raw:
+        try:
+            args = json.loads(c.function.arguments or "{}")
+            if not isinstance(args, dict):
+                raise ValueError("arguments must be a JSON object")
+            calls.append(ToolCall(c.id, c.function.name, args))
+        except (json.JSONDecodeError, ValueError) as exc:
+            calls.append(ToolCall(c.id, c.function.name, {}, error=f"invalid arguments: {exc}"))
+    return calls
 
 
 # ─────────────────────────────── Groq ─────────────────────────────────────────
@@ -60,36 +116,77 @@ class GroqProvider:
         self.model = model
         self._client = Groq(api_key=api_key, timeout=timeout, max_retries=2)
 
-    def complete(
-        self,
-        messages: Sequence[Message],
-        max_tokens: int,
-        temperature: float,
-        task: str | None = None,
-    ) -> str:
+    def _create(self, **kwargs: Any) -> Any:
         import groq
 
         try:
-            resp = self._client.chat.completions.create(
-                model=self.model,
-                messages=_to_chat(messages),  # type: ignore[arg-type]
-                max_tokens=int(max_tokens),
-                temperature=float(temperature),
-            )
+            return self._client.chat.completions.create(model=self.model, **kwargs)
         except groq.APIError as exc:
             raise LLMError(f"Groq request failed ({type(exc).__name__}): {exc}") from exc
-        text = (resp.choices[0].message.content or "") if resp.choices else ""
-        # Some hosted models emit their reasoning inline; never pass it on as the answer.
-        text = re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.S).strip()
+
+    @staticmethod
+    def _record(resp: Any) -> None:
+        u = getattr(resp, "usage", None)
+        usage.record(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
+
+    def complete(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> str:
+        resp = self._create(messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature))
+        self._record(resp)
+        text = strip_reasoning(resp.choices[0].message.content or "") if resp.choices else ""
         if not text:
             raise LLMError("Groq returned an empty completion.")
         return text
+
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]:
+        import groq
+
+        resp = self._create(
+            messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature), stream=True,
+            stream_options={"include_usage": True},
+        )  # fmt: skip
+        in_think = False
+        try:
+            for chunk in resp:
+                if getattr(chunk, "usage", None):
+                    self._record(chunk)
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta.content or ""
+                # Drop inline reasoning blocks while streaming.
+                if "<think>" in delta:
+                    in_think, delta = True, delta.split("<think>")[0]
+                if in_think:
+                    if "</think>" not in delta:
+                        continue
+                    in_think, delta = False, delta.split("</think>", 1)[1]
+                if delta:
+                    yield delta
+        except groq.APIError as exc:
+            raise LLMError(f"Groq stream failed ({type(exc).__name__}): {exc}") from exc
+
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn:
+        resp = self._create(
+            messages=list(messages), tools=list(tools), tool_choice="auto",
+            max_tokens=int(max_tokens), temperature=float(temperature),
+        )  # fmt: skip
+        self._record(resp)
+        msg = resp.choices[0].message
+        return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
 
 
 # ─────────────────────────────── Local Qwen ───────────────────────────────────
 
 
 class LocalQwenProvider:
+    """Local chat model. Tool calling uses the model's chat template; streaming
+    yields the full completion at once (no token streaming)."""
+
     name = "local"
 
     def __init__(self, model_dir: str, device: str, max_input_tokens: int = 8192) -> None:
@@ -99,113 +196,125 @@ class LocalQwenProvider:
         path = Path(model_dir).expanduser()
         if not path.exists():
             raise FileNotFoundError(f"Local model directory not found: {model_dir}")
-
         self.device = device
         self.max_input_tokens = max_input_tokens
-        # transformers generate() is not safe to run concurrently on one model.
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # generate() is not safe to run concurrently on one model
 
         logger.info("Loading local model from: %s", path)
-        tokenizer = AutoTokenizer.from_pretrained(str(path), local_files_only=True, use_fast=True)
+        tokenizer: Any = AutoTokenizer.from_pretrained(str(path), local_files_only=True, use_fast=True)
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token or tokenizer.unk_token
-        tokenizer.padding_side = "left"
-
         on_gpu = (device.startswith("cuda") and torch.cuda.is_available()) or (
             device.startswith("mps") and torch.backends.mps.is_available()
         )
-        dtype = torch.float16 if on_gpu else torch.float32
-
         model: Any = AutoModelForCausalLM.from_pretrained(
-            str(path), local_files_only=True, low_cpu_mem_usage=True, torch_dtype=dtype
-        )
-        model = model.to(device)
-        model.eval()
-        self._model = model
+            str(path), local_files_only=True, low_cpu_mem_usage=True,
+            torch_dtype=torch.float16 if on_gpu else torch.float32,
+        )  # fmt: skip
+        self._model = model.to(device).eval()
         self._tokenizer = tokenizer
-        logger.info("Local model loaded on %s", device)
 
-    def complete(
-        self,
-        messages: Sequence[Message],
-        max_tokens: int,
-        temperature: float,
-        task: str | None = None,
-    ) -> str:
+    def _generate(self, chat: list[ChatMessage], max_tokens: int, temperature: float, **template_kw: Any) -> str:
         import torch
 
         tok = self._tokenizer
-        prompt = tok.apply_chat_template(_to_chat(messages), tokenize=False, add_generation_prompt=True)
+        prompt = tok.apply_chat_template(chat, tokenize=False, add_generation_prompt=True, **template_kw)
         encoded = tok(prompt, return_tensors="pt")
-        n_tokens = int(encoded["input_ids"].shape[-1])
-        if n_tokens > self.max_input_tokens:
-            # Never silently truncate: right-truncation would cut off the question
-            # and the assistant tag. Context is already char-capped upstream.
-            raise LLMError(f"Prompt is {n_tokens} tokens; limit is {self.max_input_tokens}.")
+        n = int(encoded["input_ids"].shape[-1])
+        if n > self.max_input_tokens:
+            raise LLMError(f"Prompt is {n} tokens; limit is {self.max_input_tokens}.")
         encoded = {k: v.to(self.device) for k, v in encoded.items()}
-
-        gen_kwargs: dict[str, Any] = {
-            "max_new_tokens": int(max_tokens),
-            "repetition_penalty": 1.05,
-            "pad_token_id": tok.pad_token_id,
-            "eos_token_id": tok.eos_token_id,
-            "do_sample": temperature > 0.0,
-        }
+        kw: dict[str, Any] = {"max_new_tokens": int(max_tokens), "pad_token_id": tok.pad_token_id,
+                              "do_sample": temperature > 0.0}  # fmt: skip
         if temperature > 0.0:
-            gen_kwargs.update(temperature=float(temperature), top_p=0.9)
-
+            kw.update(temperature=float(temperature), top_p=0.9)
         try:
             with self._lock, torch.inference_mode():
-                output_ids = self._model.generate(**encoded, **gen_kwargs)
+                out = self._model.generate(**encoded, **kw)
         except (RuntimeError, ValueError) as exc:
             raise LLMError(f"Local generation failed: {exc}") from exc
+        usage.record(n, int(out.shape[-1]) - n)
+        return strip_reasoning(str(tok.decode(out[0][n:], skip_special_tokens=True)))
 
-        text = str(tok.decode(output_ids[0][n_tokens:], skip_special_tokens=True)).strip()
+    def complete(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> str:
+        text = self._generate(_to_chat(messages), max_tokens, temperature)
         if not text:
             raise LLMError("Local model returned an empty completion.")
         return text
+
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]:
+        yield self.complete(messages, max_tokens, temperature, task)
+
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn:
+        text = self._generate(list(messages), max_tokens, temperature, tools=list(tools))
+        calls = []
+        # Qwen chat templates emit <tool_call>{"name": ..., "arguments": {...}}</tool_call>
+        for i, m in enumerate(re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.S)):
+            try:
+                obj = json.loads(m.group(1))
+                calls.append(ToolCall(f"local-{i}", str(obj["name"]), dict(obj.get("arguments") or {})))
+            except (json.JSONDecodeError, KeyError, TypeError) as exc:
+                calls.append(ToolCall(f"local-{i}", "unknown", {}, error=f"invalid tool call: {exc}"))
+        content = re.sub(r"<tool_call>.*?</tool_call>", "", text, flags=re.S).strip()
+        return AssistantTurn(content, calls)
 
 
 # ─────────────────────────────── Mock ─────────────────────────────────────────
 
 
 class MockProvider:
-    """Deterministic, offline stand-in. Agent micro-tasks get valid control tokens;
-    answer-generation tasks get an explicitly labelled extractive reply."""
+    """Deterministic, offline stand-in.
+
+    * control tasks (domain, routing, grading, verifying) get valid control tokens;
+    * the agent searches once with the user's question, then finishes with every
+      chunk it saw;
+    * answers are extractive, labelled, and cite [1].
+    """
 
     name = "mock"
 
     def complete(
-        self,
-        messages: Sequence[Message],
-        max_tokens: int,
-        temperature: float,
-        task: str | None = None,
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
+        usage.record(sum(len(c) for _, c in messages) // 4, 20)
         user = messages[-1][1] if messages else ""
-        question = _field(
-            user,
-            (
-                "Query",
-                "Original Query",
-                "Complex Query",
-                "Question",
-                "Legal Question",
-                "User query",
-                "Comparison request",
-            ),
-        )
+        question = _field(user, ("Query", "Original Query", "Question"))
         if task == "agent_domain_checker":
             return "LEGAL"
         if task == "agent_planner":
             return "SIMPLE"
         if task in {"agent_grader", "web_grader"}:
             return "YES"
-        if task in {"agent_rewriter", "agent_expander", "agent_expander_v2", "agent_decomposer"}:
+        if task == "agent_verifier":
+            return "SUPPORTED"
+        if task == "agent_rewriter":
             return question or user
-        context = user.split("Question:")[0] if "Question:" in user else user
-        snippet = re.sub(r"\s+", " ", context).strip()[:400]
-        return f"{MOCK_PREFIX} Top retrieved context: {snippet}"
+        m = re.search(r"^\[1\][^\n]*\n(.+?)(?:\n\[2\]|\Z)", user, flags=re.S | re.M)
+        snippet = " ".join((m.group(1) if m else user).split())[:300]
+        return f"{MOCK_PREFIX} Based on the top source: {snippet} [1]"
+
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]:
+        for word in self.complete(messages, max_tokens, temperature, task).split(" "):
+            yield word + " "
+
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn:
+        usage.record(sum(len(str(m.get("content", ""))) for m in messages) // 4, 20)
+        tool_results = [m for m in messages if m.get("role") == "tool"]
+        if not tool_results:
+            question = next((str(m["content"]) for m in messages if m.get("role") == "user"), "")
+            return AssistantTurn("", [ToolCall("mock-1", "search_corpus", {"query": question, "k": 5})])
+        ids = re.findall(r"^\[(c\d+)\]", "\n".join(str(m.get("content", "")) for m in tool_results), flags=re.M)
+        return AssistantTurn("", [ToolCall("mock-2", "finish", {"evidence": list(dict.fromkeys(ids))})])
 
 
 def _field(text: str, labels: Sequence[str]) -> str:
@@ -224,16 +333,14 @@ _provider_lock = threading.Lock()
 
 def build_provider(config: Settings) -> LLMProvider:
     choice = config.llm_provider
-    key = config.groq_key
-    model_dir = config.local_qwen_model_dir.expanduser()
-
     if choice == "mock":
         return MockProvider()
-    if choice == "groq" or (choice == "auto" and key):
-        if not key:
+    if choice == "groq" or (choice == "auto" and config.groq_key):
+        if not config.groq_key:
             raise LLMError("LLM_PROVIDER=groq but GROQ_API_KEY is not set.")
         logger.info("LLM provider: Groq (%s)", config.groq_model)
-        return GroqProvider(key, config.groq_model, float(config.groq_timeout))
+        return GroqProvider(config.groq_key, config.groq_model, config.groq_timeout)
+    model_dir = config.local_qwen_model_dir.expanduser()
     if choice == "local" or (choice == "auto" and model_dir.exists()):
         return LocalQwenProvider(str(model_dir), config.device, config.max_input_tokens)
     logger.warning("No GROQ_API_KEY and no local model found - using MOCK LLM provider.")
@@ -245,14 +352,12 @@ def get_provider(config: Settings | None = None) -> LLMProvider:
     global _provider
     with _provider_lock:
         if _provider is None:
-            if config is None:
-                config = get_settings()
-            _provider = build_provider(config)
+            _provider = build_provider(config or get_settings())
         return _provider
 
 
 def set_provider(provider: LLMProvider | None) -> None:
-    """Override (or reset with None) the process-wide provider. Used by tests."""
+    """Override (or reset with None) the process-wide provider. Used by tests and evals."""
     global _provider
     with _provider_lock:
         _provider = provider

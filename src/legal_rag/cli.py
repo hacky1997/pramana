@@ -34,22 +34,20 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
     from rich.panel import Panel
     from rich.text import Text
 
-    from legal_rag.agent.graph import create_agentic_rag_graph
+    from legal_rag.agent.graph import create_agentic_rag_graph, run_query
     from legal_rag.agent.state import build_initial_state
     from legal_rag.llm.prompts import load_prompt_templates
     from legal_rag.llm.providers import get_provider
     from legal_rag.memory.store import MemoryManager
-    from legal_rag.retrieval.embeddings import load_embedding_model
-    from legal_rag.retrieval.search import load_collection
+    from legal_rag.retrieval.store import open_index
 
     console = Console()
-    collection = load_collection(settings)
-    console.print(f"[green]✔ Collection '{settings.chroma_collection_name}' ({collection.count()} chunks)[/green]")
     console.print("[cyan]Loading embedding model…[/cyan]")
-    embed_model, embed_tokenizer = load_embedding_model(settings.embedding_model, settings.device)
+    embedder, collection = open_index(settings)
+    console.print(f"[green]✔ Index '{collection.name}' ({collection.count()} chunks)[/green]", markup=True)
     provider = get_provider(settings)
     console.print(f"[cyan]LLM provider: {provider.name}[/cyan]")
-    agent_app = create_agentic_rag_graph(settings, collection, embed_model, embed_tokenizer, load_prompt_templates())
+    agent_app = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates())
 
     console.print(
         Panel(Text("⚖  Agentic Legal RAG\nType your question. 'exit' to quit.", justify="center"), style="bold blue")
@@ -89,22 +87,19 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
             profile_id=memory.profile_id,
         )
         console.print("[dim italic]Agent is thinking...[/dim italic]")
-        final = agent_app.invoke(state)
+        final = run_query(agent_app, state, settings)
         latency = time.time() - t0
 
         console.print("\n[bold yellow]Assistant:[/bold yellow]")
         console.print(final["generation"], markup=False)
         if final.get("error"):
             console.print(f"⚠ {final['error']}", style="red", markup=False)
-        sources = list(
-            dict.fromkeys(
-                f"{c.metadata.get('source', '?')} #{c.metadata.get('chunk_index', '?')}"
-                for c in final.get("retrieved_chunks", [])
-            )
-        )
+        for c in final.get("citations", []):
+            console.print(f"  [{c['n']}] {c['source']} #{c['chunk_index']}", style="cyan", markup=False)
+        u = final["usage"]
         console.print(
-            f"Sources: {', '.join(sources)} | {latency:.1f}s | loops {final.get('loop_count', 0)} | "
-            f"LLM {final.get('llm_provider', '?')}\n",
+            f"path {final.get('path')} ({final.get('route_reason')}) | verdict {final.get('verdict')} | "
+            f"{latency:.1f}s | {u['llm_calls']} LLM calls | {final.get('llm_provider', '?')}\n",
             style="dim",
             markup=False,
         )

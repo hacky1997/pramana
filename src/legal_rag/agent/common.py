@@ -1,0 +1,63 @@
+"""
+Shared helpers for graph nodes: one guarded LLM call, numbered-context formatting.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from legal_rag.llm import usage
+from legal_rag.llm.prompts import Templates, build_messages, generate_answer
+from legal_rag.llm.providers import LLMError
+from legal_rag.obs.logging import get_logger
+from legal_rag.retrieval.search import RetrievedChunk
+
+logger = get_logger(__name__)
+
+
+@dataclass
+class LLMResult:
+    text: str | None
+    error: str | None = None
+
+
+class LLMCaller:
+    """One templated completion; never raises. Budget-exhausted → error result."""
+
+    def __init__(self, templates: Templates, temperature: float, max_context_chars: int) -> None:
+        self.templates = templates
+        self.temperature = temperature
+        self.max_context_chars = max_context_chars
+
+    def __call__(
+        self, node: str, template: str, question: str, context: str = "", max_tokens: int = 64, reserve: int = 0
+    ) -> LLMResult:
+        why = usage.exhausted(reserve_calls=reserve)
+        if why:
+            return LLMResult(None, f"{node}: skipped, {why}")
+        try:
+            messages = build_messages(question, context, template, self.templates, self.max_context_chars)
+            return LLMResult(generate_answer(messages, max_tokens, self.temperature, task=template))
+        except (LLMError, KeyError, ValueError) as exc:
+            msg = f"{node}: {type(exc).__name__}: {exc}"
+            logger.error("LLM call failed - %s", msg)
+            return LLMResult(None, msg)
+
+
+def parse_yes_no(text: str | None) -> str:
+    """Verdict from the *start* of the reply; anything else is NO."""
+    m = re.match(r"\W*(yes|no)\b", text or "", flags=re.I)
+    return m.group(1).upper() if m else "NO"
+
+
+def numbered_context(chunks: list[RetrievedChunk]) -> str:
+    """'[n] source #idx' blocks - the numbers the answer must cite."""
+    if not chunks:
+        return "(no documents)"
+    blocks = []
+    for n, c in enumerate(chunks, start=1):
+        src = c.metadata.get("source", "unknown")
+        web = " (web page - less reliable)" if c.metadata.get("source_type") == "web" else ""
+        blocks.append(f"[{n}] {src} #{c.metadata.get('chunk_index', '?')}{web}\n{c.text.strip()}")
+    return "\n\n".join(blocks)

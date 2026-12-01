@@ -24,7 +24,8 @@ TOLERANCES: dict[str, tuple[bool, float]] = {
     "recall@5": (True, 0.02),
     "rr": (True, 0.02),
     "answer_coverage": (True, 0.05),
-    "context_hit": (True, 0.05),
+    "evidence_hit": (True, 0.05),
+    "verified": (True, 0.05),
     "refusal_correct": (True, 0.0),
     "wrongly_refused": (False, 0.02),
 }

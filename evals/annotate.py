@@ -69,13 +69,12 @@ def main() -> None:  # pragma: no cover - interactive
     ap.add_argument("--out", default="evals/datasets/human.jsonl")
     args = ap.parse_args()
 
-    from legal_rag.retrieval.embeddings import load_embedding_model
-    from legal_rag.retrieval.search import hybrid_retrieve, load_collection
+    from legal_rag.retrieval.search import hybrid_retrieve
+    from legal_rag.retrieval.store import open_index
     from legal_rag.settings import get_settings
 
     settings = get_settings()
-    collection = load_collection(settings)
-    model, tok = load_embedding_model(settings.embedding_model, settings.device)
+    embedder, collection = open_index(settings)
     out = Path(args.out)
     existing = load_dataset(out) if out.exists() else []
     print(f"{len(existing)} existing human items in {out}. Empty question to quit.\n")
@@ -93,7 +92,7 @@ def main() -> None:  # pragma: no cover - interactive
         if kind != "off_topic":
             search_q = query
             while True:
-                chunks = hybrid_retrieve(search_q, collection, model, tok, settings.device, top_k=8)
+                chunks = hybrid_retrieve(search_q, collection, embedder, top_k=8)
                 for i, c in enumerate(chunks, 1):
                     preview = " ".join(c.text.split())[:350]
                     print(f"\n[{i}] {c.metadata.get('source')} #{c.metadata.get('chunk_index')}\n    {preview}…")

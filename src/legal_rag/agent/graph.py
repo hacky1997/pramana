@@ -1,76 +1,128 @@
-# agent/graph.py
-# Orchestration layer for the Agentic RAG graph.
+"""
+The agent graph.
 
-from langgraph.graph import END, StateGraph
+    guard ─OFF_TOPIC→ refuse → END
+      └→ policy → route ─fast→  fast_retrieve → grade ─YES→ answer
+                    │                            └NO→ rewrite (≤ MAX_REWRITE_LOOPS) → fast_retrieve
+                    │                            └NO, rewrites used → agent   (escalation)
+                    └─agent→ agent ⇄ tools (≤ MAX_AGENT_STEPS, budget) → answer
+    answer → verify ─ok→ finalize → END
+               └fail→ answer (≤ MAX_VERIFY_ATTEMPTS) → … → finalize
 
-from legal_rag.agent.edges import make_edges
-from legal_rag.agent.fast_path import make_nodes
+Every loop is bounded, and every node returns instead of raising, so each run reaches END.
+"""
+
+from __future__ import annotations
+
+from typing import Any, cast
+
+from langgraph.graph import END, START, StateGraph
+
+from legal_rag.agent.agent_loop import make_agent_nodes
+from legal_rag.agent.answer import make_answer_nodes
+from legal_rag.agent.common import LLMCaller
+from legal_rag.agent.fast_path import make_fast_nodes
 from legal_rag.agent.state import AgenticRAGState
+from legal_rag.agent.tools import ToolBox
+from legal_rag.llm import usage
+from legal_rag.llm.prompts import Templates
 from legal_rag.obs.logging import get_logger
+from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.settings import Settings
 
 logger = get_logger(__name__)
 
 
+def make_routes(config: Settings) -> dict[str, Any]:
+    def after_guard(state: AgenticRAGState) -> str:
+        return "refuse" if state.get("domain_check") == "OFF_TOPIC" else "policy"
+
+    def after_route(state: AgenticRAGState) -> str:
+        return "agent" if state.get("path") == "agent" else "fast_retrieve"
+
+    def after_grade(state: AgenticRAGState) -> str:
+        if state.get("grader_decision") == "YES":
+            return "answer"
+        if int(state.get("loop_count", 0)) < config.max_rewrite_loops:
+            return "rewrite"
+        if usage.exhausted(reserve_calls=4):
+            return "answer"
+        return "escalate"
+
+    def after_agent(state: AgenticRAGState) -> str:
+        return "answer" if state.get("agent_done") else "tools"
+
+    def after_tools(state: AgenticRAGState) -> str:
+        return "answer" if state.get("agent_done") else "agent"
+
+    def after_verify(state: AgenticRAGState) -> str:
+        if state.get("verdict") in {"supported", "no_answer", "unverified"}:
+            return "finalize"
+        if int(state.get("verify_attempts", 0)) >= config.max_verify_attempts or usage.exhausted(reserve_calls=2):
+            return "finalize"
+        return "answer"
+
+    return {
+        "after_guard": after_guard,
+        "after_route": after_route,
+        "after_grade": after_grade,
+        "after_agent": after_agent,
+        "after_tools": after_tools,
+        "after_verify": after_verify,
+    }
+
+
 def create_agentic_rag_graph(
     config: Settings,
-    collection,
-    embed_model,
-    embed_tokenizer,
-    templates: dict,
-):
-    nodes = make_nodes(config, collection, embed_model, embed_tokenizer, templates)
-    edges = make_edges(config)
+    collection: Any,
+    embedder: Embedder,
+    templates: Templates,
+) -> Any:
+    llm = LLMCaller(templates, config.temperature, config.max_context_chars)
+    nodes = {
+        **make_fast_nodes(config, collection, embedder, llm),
+        **make_agent_nodes(config, ToolBox(config, collection, embedder), templates),
+        **make_answer_nodes(config, llm),
+    }
 
-    workflow = StateGraph(AgenticRAGState)
+    def escalate(state: AgenticRAGState) -> dict[str, Any]:
+        reason = (state.get("route_reason") or "") + "; escalated: fast path found no answer"
+        return {"path": "agent", "route_reason": reason.lstrip("; ")}
 
+    nodes["escalate"] = escalate
+    routes = make_routes(config)
+
+    g = StateGraph(AgenticRAGState)
     for name, fn in nodes.items():
-        workflow.add_node(name, fn)
+        g.add_node(name, cast(Any, fn))
 
-    workflow.set_entry_point("domain_checker_node")
+    g.add_edge(START, "guard")
+    g.add_conditional_edges("guard", routes["after_guard"], ["refuse", "policy"])
+    g.add_edge("refuse", END)
+    g.add_edge("policy", "route")
+    g.add_conditional_edges("route", routes["after_route"], ["agent", "fast_retrieve"])
+    g.add_edge("fast_retrieve", "grade")
+    g.add_conditional_edges("grade", routes["after_grade"], ["answer", "rewrite", "escalate"])
+    g.add_edge("rewrite", "fast_retrieve")
+    g.add_edge("escalate", "agent")
+    g.add_conditional_edges("agent", routes["after_agent"], ["answer", "tools"])
+    g.add_conditional_edges("tools", routes["after_tools"], ["answer", "agent"])
+    g.add_edge("answer", "verify")
+    g.add_conditional_edges("verify", routes["after_verify"], ["finalize", "answer"])
+    g.add_edge("finalize", END)
 
-    workflow.add_conditional_edges(
-        "domain_checker_node",
-        edges["route_from_domain_checker"],
-        {
-            "policy_node": "policy_node",
-            "generator_node": "generator_node",
-        },
-    )
-
-    workflow.add_edge("policy_node", "planner_node")
-
-    workflow.add_conditional_edges(
-        "planner_node",
-        edges["route_from_planner"],
-        {
-            "retriever_node": "retriever_node",
-            "decomposer_node": "decomposer_node",
-            "expander_node": "expander_node",
-        },
-    )
-
-    workflow.add_edge("decomposer_node", "retriever_node")
-    workflow.add_edge("expander_node", "retriever_node")
-    workflow.add_edge("retriever_node", "grader_node")
-
-    workflow.add_conditional_edges(
-        "grader_node",
-        edges["route_from_grader"],
-        {
-            "generator_node": "generator_node",
-            "rewriter_node": "rewriter_node",
-            "web_search_node": "web_search_node",
-        },
-    )
-
-    workflow.add_edge("rewriter_node", "retriever_node")
-    workflow.add_edge("web_search_node", "web_grader_node")
-
-    workflow.add_edge("web_grader_node", "generator_node")
-
-    workflow.add_edge("generator_node", END)
-
-    app = workflow.compile()
-    logger.info("Agentic RAG graph compiled successfully.")
+    app = g.compile()
+    logger.info("Agent graph compiled.")
     return app
+
+
+def run_query(app: Any, state: dict[str, Any], config: Settings) -> dict[str, Any]:
+    """Run one query inside a fresh budget scope; attach usage to the result."""
+    with usage.run_scope(config.run_max_llm_calls, config.run_max_tokens, config.run_timeout_s) as scope:
+        final: dict[str, Any] = dict(app.invoke(state, config={"recursion_limit": 100}))
+    final["usage"] = {
+        "llm_calls": scope.usage.calls,
+        "prompt_tokens": scope.usage.prompt_tokens,
+        "completion_tokens": scope.usage.completion_tokens,
+    }
+    return final

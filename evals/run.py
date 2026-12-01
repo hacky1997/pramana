@@ -38,22 +38,6 @@ def _sha256(path: str) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-class CountingProvider:
-    """Wraps the real provider to count LLM calls per eval item."""
-
-    def __init__(self, inner: Any) -> None:
-        self.inner = inner
-        self.name = inner.name
-        self.calls = 0
-
-    def complete(self, messages: Any, max_tokens: int, temperature: float, task: str | None = None) -> str:
-        self.calls += 1
-        return str(self.inner.complete(messages, max_tokens, temperature, task=task))
-
-    def __getattr__(self, attr: str) -> Any:  # tools/stream/usage added later delegate transparently
-        return getattr(self.inner, attr)
-
-
 def _summarise(rows: Sequence[dict[str, Any]], keys: Sequence[str]) -> dict[str, Any]:
     by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in rows:
@@ -94,35 +78,39 @@ def run_retrieval(items: Sequence[EvalItem], search: Callable[[str], list[Ranked
     return rows
 
 
-def run_full(
-    items: Sequence[EvalItem], invoke: Callable[[str], dict[str, Any]], counter: CountingProvider, sleep: float
-) -> list[dict[str, Any]]:
+def run_full(items: Sequence[EvalItem], invoke: Callable[[str], dict[str, Any]], sleep: float) -> list[dict[str, Any]]:
     rows = []
     for item in items:
-        counter.calls = 0
         t0 = time.perf_counter()
         final = invoke(item.query)
         latency = time.perf_counter() - t0
         answer = str(final.get("generation", ""))
-        ctx = [Ranked(str(c.metadata.get("source", "")), c.text) for c in final.get("retrieved_chunks", [])]
+        evidence = [Ranked(str(c.metadata.get("source", "")), c.text) for c in final.get("evidence", [])]
+        verdict = final.get("verdict", "")
         row: dict[str, Any] = {
             "id": item.id,
             "kind": item.kind,
             "answer": answer,
+            "path": final.get("path", ""),
+            "route_reason": final.get("route_reason", ""),
+            "verdict": verdict,
+            "tools": [e["tool"] for e in final.get("tool_log", [])],
             "latency_s": round(latency, 3),
-            "llm_calls": counter.calls,
-            "loops": final.get("loop_count", 0),
-            "web_searches": final.get("web_search_count", 0),
-            "route": final.get("route_decision", ""),
+            "llm_calls": final["usage"]["llm_calls"],
+            "tokens": final["usage"]["prompt_tokens"] + final["usage"]["completion_tokens"],
             "error": final.get("error") or None,
         }
-        refused = final.get("domain_check") == "OFF_TOPIC"
+        refused = final.get("path") == "refused"
         if item.kind == "off_topic":
             row["refusal_correct"] = 1.0 if refused else 0.0
         else:
             row["wrongly_refused"] = 1.0 if refused else 0.0
-            row["context_hit"] = retrieval_scores(item, ctx)["hit@10"]
+            # Did the chunks the answer was written from include the gold passage?
+            row["evidence_hit"] = retrieval_scores(item, evidence)["hit@10"]
             row["answer_coverage"] = answer_point_coverage(item.gold_answer_points, answer)
+            # Deterministic: answer either verified-with-valid-citations or an explicit not-found.
+            row["verified"] = 1.0 if verdict in {"supported", "no_answer"} else 0.0
+            row["answered"] = 0.0 if verdict == "no_answer" or not final.get("citations") else 1.0
         rows.append(row)
         if sleep:
             time.sleep(sleep)
@@ -142,8 +130,8 @@ def main() -> None:
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    from legal_rag.retrieval.embeddings import load_embedding_model
-    from legal_rag.retrieval.search import hybrid_retrieve, load_collection, retrieve
+    from legal_rag.retrieval.search import hybrid_retrieve, retrieve
+    from legal_rag.retrieval.store import open_index
     from legal_rag.settings import get_settings
 
     items = load_dataset(args.dataset)
@@ -156,10 +144,9 @@ def main() -> None:
     settings = get_settings()
     if not args.web:
         settings = settings.model_copy(update={"web_search_enabled": False})
-    collection = load_collection(settings)
+    embedder, collection = open_index(settings)
     if collection.count() == 0:
         raise SystemExit("Collection is empty - run `legal-rag ingest` first.")
-    model, tok = load_embedding_model(settings.embedding_model, settings.device)
 
     meta: dict[str, Any] = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -171,7 +158,7 @@ def main() -> None:
         "n_items": len(items),
         "settings": {
             "embedding_model": settings.embedding_model,
-            "collection": settings.chroma_collection_name,
+            "collection": collection.name,
             "indexed_chunks": collection.count(),
             "chunking_strategy": settings.chunking_strategy,
             "chunk_size": settings.chunk_size,
@@ -186,10 +173,10 @@ def main() -> None:
 
         def search(q: str) -> list[Ranked]:
             if args.retriever == "dense":
-                chunks = retrieve(q, collection, model, tok, settings.device, top_k=k)
+                chunks = retrieve(q, collection, embedder, top_k=k)
             else:
                 chunks = hybrid_retrieve(
-                    q, collection, model, tok, settings.device, top_k=k,
+                    q, collection, embedder, top_k=k,
                     alpha=settings.hybrid_alpha, exact_boost=settings.exact_ref_boost,
                 )  # fmt: skip
             return [Ranked(str(c.metadata.get("source", "")), c.text) for c in chunks]
@@ -197,18 +184,29 @@ def main() -> None:
         rows = run_retrieval(items, search)
         keys = ["rr"] + [f"hit@{k}" for k in KS] + [f"recall@{k}" for k in KS]
     else:
-        from legal_rag.agent.graph import create_agentic_rag_graph
+        from legal_rag.agent.graph import create_agentic_rag_graph, run_query
         from legal_rag.agent.state import build_initial_state
         from legal_rag.llm.prompts import load_prompt_templates
-        from legal_rag.llm.providers import get_provider, set_provider
+        from legal_rag.llm.providers import get_provider
 
-        counter = CountingProvider(get_provider(settings))
-        set_provider(counter)  # type: ignore[arg-type]
-        meta["settings"].update(llm_provider=counter.name, groq_model=settings.groq_model,
-                                web_search=settings.web_search_enabled)  # fmt: skip
-        graph = create_agentic_rag_graph(settings, collection, model, tok, load_prompt_templates())
-        rows = run_full(items, lambda q: dict(graph.invoke(build_initial_state(q))), counter, args.sleep)
-        keys = ["answer_coverage", "context_hit", "refusal_correct", "wrongly_refused", "llm_calls"]
+        provider = get_provider(settings)
+        meta["settings"].update(
+            llm_provider=provider.name, groq_model=settings.groq_model, web_search=settings.web_search_enabled,
+            max_agent_steps=settings.max_agent_steps, max_rewrite_loops=settings.max_rewrite_loops,
+            verify_answers=settings.verify_answers,
+        )  # fmt: skip
+        graph = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates())
+        rows = run_full(items, lambda q: run_query(graph, build_initial_state(q), settings), args.sleep)
+        keys = [
+            "answer_coverage",
+            "evidence_hit",
+            "verified",
+            "answered",
+            "refusal_correct",
+            "wrongly_refused",
+            "llm_calls",
+            "tokens",
+        ]
 
     result = {"meta": meta, "summary": _summarise(rows, keys), "items": rows}
     label = args.label or settings.embedding_model.split("/")[-1]

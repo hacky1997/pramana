@@ -1,5 +1,5 @@
 """
-retrieve/retriever.py - retrieval for the legal Agentic RAG.
+Retrieval: dense search in Chroma, BM25 blending, exact provision-reference boost.
 
 Scoring model (all modes produce comparable scores in ~[0, 1]):
     score = alpha * semantic_similarity + (1 - alpha) * bm25_minmax + exact_ref_boost
@@ -15,14 +15,13 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
-import chromadb
 import numpy as np
 from rank_bm25 import BM25Okapi
 
 from legal_rag.obs.logging import get_logger
-from legal_rag.retrieval.embeddings import embed_texts
-from legal_rag.settings import Settings
+from legal_rag.retrieval.embeddings import Embedder
 
 logger = get_logger(__name__)
 
@@ -32,29 +31,10 @@ class RetrievedChunk:
     id: str
     text: str
     score: float
-    metadata: dict
+    metadata: dict[str, Any]
     rank: int = 0
     # Raw semantic similarity, kept so re-ranking never blends an already-blended score.
     similarity: float | None = None
-
-
-def load_collection(config: Settings):
-    """Open (or create, empty) the Chroma collection.
-
-    A missing collection no longer crashes startup: the app boots with an empty
-    index, retrieval returns no chunks, and the log says to run ingestion.
-    """
-    client = chromadb.PersistentClient(path=str(config.vector_db_dir))
-    collection = client.get_or_create_collection(
-        name=config.chroma_collection_name,
-        metadata={"hnsw:space": "cosine"},
-    )
-    if collection.count() == 0:
-        logger.warning(
-            "Collection '%s' is empty. Run `python main.py ingest` to index the corpus.",
-            config.chroma_collection_name,
-        )
-    return collection
 
 
 # ─────────────────────────── lexical helpers ─────────────────────────────────
@@ -66,13 +46,13 @@ def _extract_legal_tokens(text: str) -> list[str]:
     return re.findall(r"[A-Za-z0-9]+", text.lower())
 
 
-def _query_refs(query: str) -> list[tuple[str, str]]:
+def query_refs(query: str) -> list[tuple[str, str]]:
     return [(k.lower(), n.lower()) for k, n in _REF_RE.findall(query)]
 
 
 def _contains_exact_legal_reference(query: str, text: str) -> bool:
     """True if ``text`` mentions a provision the query names, on word boundaries."""
-    refs = _query_refs(query)
+    refs = query_refs(query)
     if not refs:
         return False
     t = text.lower()
@@ -101,20 +81,13 @@ def _bm25_minmax(query: str, texts: Sequence[str]) -> np.ndarray:
 # ─────────────────────────── retrieval ───────────────────────────────────────
 
 
-def retrieve(
-    query: str,
-    collection,
-    embed_model,
-    embed_tokenizer,
-    device: str,
-    top_k: int = 5,
-) -> list[RetrievedChunk]:
+def retrieve(query: str, collection: Any, embedder: Embedder, top_k: int = 5) -> list[RetrievedChunk]:
     """Pure embedding retrieval. ``score`` == semantic similarity."""
     total = collection.count()
     if total == 0 or top_k <= 0:
         return []
 
-    query_embedding = embed_texts([query], embed_model, embed_tokenizer, device)[0]
+    query_embedding = embedder.embed_query(query)
     results = collection.query(
         query_embeddings=[query_embedding.tolist()],
         n_results=min(top_k, total),
@@ -185,33 +158,28 @@ def reciprocal_rank_fusion(ranked_lists: list[list[RetrievedChunk]], k: int = 60
 
 def hybrid_retrieve(
     query: str,
-    collection,
-    embed_model,
-    embed_tokenizer,
-    device: str,
+    collection: Any,
+    embedder: Embedder,
     top_k: int = 5,
     alpha: float = 0.6,
     exact_boost: float = 0.15,
 ) -> list[RetrievedChunk]:
     """Semantic candidate generation, then a semantic+BM25 blend weighted by ``alpha``."""
-    candidates = retrieve(query, collection, embed_model, embed_tokenizer, device, top_k=max(top_k * 3, 15))
+    candidates = retrieve(query, collection, embedder, top_k=max(top_k * 3, 15))
     return rerank_bm25(query, candidates, top_k=top_k, alpha=alpha, exact_boost=exact_boost)
 
 
 def score_chunks(
     query: str,
     chunks: list[RetrievedChunk],
-    embed_model,
-    embed_tokenizer,
-    device: str,
+    embedder: Embedder,
     alpha: float = 0.6,
     exact_boost: float = 0.15,
 ) -> list[RetrievedChunk]:
     """Score external chunks (e.g. web pages) on the same scale as corpus chunks."""
     if not chunks:
         return []
-    vecs = embed_texts([query] + [c.text for c in chunks], embed_model, embed_tokenizer, device)
-    sims = vecs[1:] @ vecs[0]  # embeddings are L2-normalised
+    sims = embedder.embed_documents([c.text for c in chunks]) @ embedder.embed_query(query)  # unit vectors
     for c, s in zip(chunks, sims, strict=True):
         c.similarity = float(s)
     return rerank_bm25(query, chunks, top_k=len(chunks), alpha=alpha, exact_boost=exact_boost)

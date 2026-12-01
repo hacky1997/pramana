@@ -1,15 +1,18 @@
-"""Real embedding model (downloads from Hugging Face). Run with: pytest -m network"""
+"""Real embedding models (downloaded from Hugging Face). Run with: pytest -m network"""
 
+import numpy as np
 import pytest
 
-from legal_rag.retrieval.embeddings import embed_texts, load_embedding_model
-from legal_rag.settings import Settings
+from legal_rag.retrieval.embeddings import QUERY_PREFIXES, load_embedder
 
 
 @pytest.mark.network
-def test_real_embedder_shape_and_norm():
-    s = Settings(_env_file=None, device="cpu")
-    model, tok = load_embedding_model(s.embedding_model, "cpu")
-    vecs = embed_texts(["The contract is terminated.", "Force majeure applies."], model, tok, "cpu")
-    assert vecs.shape[0] == 2
-    assert abs(float((vecs[0] ** 2).sum()) - 1.0) < 1e-4
+@pytest.mark.parametrize("model", ["BAAI/bge-small-en-v1.5", "nlpaueb/legal-bert-base-uncased"])
+def test_real_embedder_unit_vectors_and_ranking(model):
+    emb = load_embedder(model, "cpu")
+    docs = emb.embed_documents(["Either party may terminate the contract with 30 days notice.", "Bananas are yellow."])
+    assert docs.shape == (2, emb.dim)
+    assert np.allclose(np.linalg.norm(docs, axis=1), 1.0, atol=1e-4)
+    q = emb.embed_query("How can the contract be terminated?")
+    if model in QUERY_PREFIXES:  # retrieval-trained models must rank the relevant doc first
+        assert float(docs[0] @ q) > float(docs[1] @ q)
