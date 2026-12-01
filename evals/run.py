@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import time
 from collections import defaultdict
@@ -25,6 +26,21 @@ from evals.metrics import KS, Ranked, answer_point_coverage, mean, percentile, r
 from evals.schema import EvalItem, load_dataset
 
 RESULTS_DIR = Path("evals/results")
+
+# A full run is only a measurement of the system if the LLM provider actually answered.
+# DECISION: >10% of items failing on provider errors (rate limits, outages, empty completions)
+# marks the run invalid: it is written for debugging but excluded from reports and the gate.
+MAX_PROVIDER_ERROR_RATE = 0.10
+# Stop early once this many items have run and over half failed on the provider: spending the
+# rest of the quota cannot make the run valid.
+ABORT_AFTER = 6
+_PROVIDER_ERROR = re.compile(
+    r"LLMError|request failed|stream failed|client error|returned an empty|returned no choices"
+)
+
+
+def is_provider_error(error: str | None) -> bool:
+    return bool(error and _PROVIDER_ERROR.search(error))
 
 
 def _git(*args: str) -> str:
@@ -111,7 +127,12 @@ def run_full(items: Sequence[EvalItem], invoke: Callable[[str], dict[str, Any]],
             # Deterministic: answer either verified-with-valid-citations or an explicit not-found.
             row["verified"] = 1.0 if verdict in {"supported", "no_answer"} else 0.0
             row["answered"] = 0.0 if verdict == "no_answer" or not final.get("citations") else 1.0
+        row["provider_error"] = is_provider_error(row["error"])
         rows.append(row)
+        failed = sum(r["provider_error"] for r in rows)
+        if len(rows) >= ABORT_AFTER and failed / len(rows) > 0.5:
+            print(f"aborting: {failed}/{len(rows)} items failed on the LLM provider")
+            break
         if sleep:
             time.sleep(sleep)
     return rows
@@ -123,6 +144,7 @@ def main() -> None:
     ap.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
     ap.add_argument("--retriever", choices=["hybrid", "dense"], default="hybrid")
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--subset", default=None, help="file with one item id per line (fixed comparison subset)")
     ap.add_argument("--kinds", default=None, help="comma-separated kinds to keep")
     ap.add_argument("--web", action="store_true", help="allow web search in full mode")
     ap.add_argument("--sleep", type=float, default=0.0, help="seconds between items (API rate limits)")
@@ -138,6 +160,13 @@ def main() -> None:
     if args.kinds:
         keep = set(args.kinds.split(","))
         items = [i for i in items if i.kind in keep]
+    if args.subset:
+        wanted = [ln.strip() for ln in Path(args.subset).read_text(encoding="utf-8").splitlines() if ln.strip()]
+        by_id = {i.id: i for i in items}
+        missing = [w for w in wanted if w not in by_id]
+        if missing:
+            raise SystemExit(f"subset ids not in dataset: {missing[:3]}")
+        items = [by_id[w] for w in wanted]
     if args.limit:
         items = items[: args.limit]
 
@@ -156,6 +185,8 @@ def main() -> None:
         "mode": args.mode,
         "dataset": args.dataset,
         "dataset_sha256": _sha256(args.dataset),
+        "subset": args.subset,
+        "subset_sha256": _sha256(args.subset) if args.subset else None,
         "n_items": len(items),
         "settings": {
             "embedding_model": settings.embedding_model,
@@ -210,15 +241,29 @@ def main() -> None:
             "tokens",
         ]
 
+    meta["valid"] = True
+    if args.mode == "full":
+        failed = sum(r["provider_error"] for r in rows)
+        meta["provider_errors"] = failed
+        meta["n_completed"] = len(rows)
+        rate = failed / max(len(items), 1) if len(rows) == len(items) else 1.0
+        meta["valid"] = rate <= MAX_PROVIDER_ERROR_RATE
+        if not meta["valid"]:
+            meta["invalid_reason"] = f"{failed}/{len(rows)} items failed on the LLM provider" + (
+                "" if len(rows) == len(items) else f" (aborted after {len(rows)} of {len(items)})"
+            )
     result = {"meta": meta, "summary": _summarise(rows, keys), "items": rows}
     label = args.label or settings.embedding_model.split("/")[-1]
+    suffix = "" if meta["valid"] else "-INVALID"
     out = Path(args.out) if args.out else RESULTS_DIR / (
-        f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{meta['git_sha'][:7]}-{args.mode}-{args.retriever}-{label}.json"
+        f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{meta['git_sha'][:7]}-{args.mode}-{args.retriever}-{label}{suffix}.json"
     )  # fmt: skip
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(result["summary"], indent=2))
     print(f"\nwrote {out}")
+    if not meta["valid"]:
+        raise SystemExit(f"INVALID RUN: {meta['invalid_reason']} - excluded from reports and the gate")
 
 
 if __name__ == "__main__":

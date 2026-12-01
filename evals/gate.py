@@ -35,15 +35,18 @@ TOLERANCES: dict[str, tuple[bool, float]] = {
 
 def baseline_path(result: dict[str, Any]) -> Path:
     m = result["meta"]
-    return Path("evals/results") / f"baseline-{m['mode']}-{m['settings']['retriever']}.json"
+    subset = f"-{Path(m['subset']).stem}" if m.get("subset") else ""
+    return Path("evals/results") / f"baseline-{m['mode']}-{m['settings']['retriever']}{subset}.json"
 
 
 def compare(run: dict[str, Any], base: dict[str, Any]) -> list[str]:
     """Return human-readable failures (empty list = pass)."""
     rm, bm = run["meta"], base["meta"]
-    for key in ("mode", "dataset_sha256"):
-        if rm[key] != bm[key]:
-            return [f"not comparable: {key} differs (run={rm[key]!r}, baseline={bm[key]!r})"]
+    if not rm.get("valid", True):
+        return [f"invalid run: {rm.get('invalid_reason', 'provider errors')}"]
+    for key in ("mode", "dataset_sha256", "subset_sha256"):
+        if rm.get(key) != bm.get(key):
+            return [f"not comparable: {key} differs (run={rm.get(key)!r}, baseline={bm.get(key)!r})"]
     if rm["settings"]["retriever"] != bm["settings"]["retriever"]:
         return ["not comparable: retriever differs"]
 
@@ -70,6 +73,8 @@ def main() -> None:
     base_path = Path(args.baseline) if args.baseline else baseline_path(run)
 
     if args.promote:
+        if not run["meta"].get("valid", True):
+            sys.exit(f"refusing to promote an invalid run: {run['meta'].get('invalid_reason')}")
         if run["meta"].get("git_dirty"):
             sys.exit("refusing to promote a run made from a dirty working tree - commit first")
         shutil.copyfile(args.run, base_path)

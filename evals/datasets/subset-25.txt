@@ -1,0 +1,25 @@
+derived:case:Himalayan Ecology Forum v. Northern Power Grid Corp.
+derived:case:MV "Oceanic Pride" v. Port Authority of Gujarat
+derived:case:Urban Greens Co-operative v. Landmark Realty
+derived:case:Tech-Retail Global v. The Data Protection Authority
+derived:case:Income Tax Officer v. Crypto-Asset Management LLP
+derived:case:In Re: Blue-Water Shipping Co. (Insolvency)
+derived:case:Dr. Sameer Hussain v. Medical Council of the State & Anr.
+derived:case:State of Kerala v. Thomas Varkey & Ors.
+derived:case:State v. Arjun Mehta
+derived:case:State of Karnataka v. Vikram Sethi
+derived:case:State of Maharashtra v. Rajesh Verma & Ors.
+derived:case:Ananya Rajput v. Rohan Rajput
+derived:case:Skyline Developers Pvt. Ltd. v. Orion Infrastructure Ltd.
+derived:section:legal/legal_doc_corporate_gov.txt:2
+derived:section:legal/legal_doc_contract_law.txt:4
+derived:section:legal/legal_doc_data_privacy.txt:2
+derived:section:legal/legal_doc_ip_law.txt:4
+derived:section:legal/legal_doc_data_privacy.txt:3
+derived:section:legal/legal_doc_ip_law.txt:2
+derived:section:legal/legal_doc_data_privacy.txt:1
+derived:section:legal/legal_doc_data_privacy.txt:4
+derived:section:legal/legal_doc_corporate_gov.txt:1
+derived:section:legal/legal_doc_corporate_gov.txt:3
+derived:section:legal/legal_doc_corporate_gov.txt:4
+derived:section:legal/legal_doc_contract_law.txt:2

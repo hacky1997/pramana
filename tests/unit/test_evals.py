@@ -149,3 +149,60 @@ def test_gate_refuses_different_dataset():
     run = copy.deepcopy(RUN)
     run["meta"]["dataset_sha256"] = "other"
     assert "not comparable" in compare(run, RUN)[0]
+
+
+def test_gate_refuses_invalid_run_and_different_subset():
+    run = copy.deepcopy(RUN)
+    run["meta"].update(valid=False, invalid_reason="38/44 items failed on the LLM provider")
+    assert "invalid run" in compare(run, RUN)[0]
+    run = copy.deepcopy(RUN)
+    run["meta"]["subset_sha256"] = "abc"
+    assert "not comparable" in compare(run, RUN)[0]
+
+
+@pytest.mark.parametrize(
+    "error,expected",
+    [
+        ("answer: LLMError: Groq request failed (RateLimitError): 429", True),
+        ("agent: cerebras request failed (APIConnectionError)", True),
+        ("answer: gemini returned an empty completion.", True),
+        ("answer: skipped, time budget reached", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_provider_error_classification(error, expected):
+    from evals.run import is_provider_error
+
+    assert is_provider_error(error) is expected
+
+
+def test_run_full_aborts_when_provider_keeps_failing():
+    from evals.run import ABORT_AFTER, run_full
+
+    items = [
+        EvalItem(id=f"x{i}", query="what is section 420", kind="lookup",
+                 gold_passages=[GoldPassage(source="a.txt", quotes=["dishonestly induces"])],
+                 source="t", source_id=f"x{i}", annotation_provenance="derived:test")
+        for i in range(20)
+    ]  # fmt: skip
+    failing = {"generation": "", "verdict": "unverified", "usage": {"llm_calls": 1, "prompt_tokens": 0,
+               "completion_tokens": 0}, "error": "answer: LLMError: x request failed"}  # fmt: skip
+    rows = run_full(items, lambda q: failing, sleep=0)
+    assert len(rows) == ABORT_AFTER and all(r["provider_error"] for r in rows)
+
+
+def test_report_skips_invalid_runs(tmp_path, monkeypatch):
+    import json
+
+    from evals import report
+
+    settings = {"embedding_model": "m", "retriever": "hybrid", "indexed_chunks": 1}
+    summary = {"overall": {"hit@1": 1.0, "hit@5": 1.0, "rr": 1.0}, "by_kind": {}}
+    ok = {"meta": {"mode": "retrieval", "settings": settings}, "summary": summary}
+    bad = copy.deepcopy(ok)
+    bad["meta"]["valid"] = False
+    (tmp_path / "a.json").write_text(json.dumps(ok))
+    (tmp_path / "b-INVALID.json").write_text(json.dumps(bad))
+    monkeypatch.setattr(report, "RESULTS", tmp_path)
+    assert [n for n, _ in report._runs()] == ["a.json"]

@@ -31,7 +31,10 @@ def _runs() -> list[tuple[str, dict[str, Any]]]:
     for p in sorted(RESULTS.glob("*.json")):
         if p.name.startswith("baseline-"):
             continue
-        runs.append((p.name, json.loads(p.read_text(encoding="utf-8"))))
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not data["meta"].get("valid", True):  # provider failures: not a measurement
+            continue
+        runs.append((p.name, data))
     return runs
 
 
