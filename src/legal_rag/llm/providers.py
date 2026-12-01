@@ -265,9 +265,14 @@ class OpenAICompatProvider:
             stream=True, stream_options={"include_usage": True},
         )  # fmt: skip
 
+        final_usage: list[Any] = [None]
+
         def deltas() -> Iterator[str]:
             for chunk in resp:
-                self._record(getattr(chunk, "usage", None))  # usage arrives on the final chunk
+                # Some providers (Cerebras) send usage on the last chunk only; others (Gemini)
+                # send the running total on every chunk. Keep the last one, record it once.
+                if getattr(chunk, "usage", None) is not None:
+                    final_usage[0] = chunk.usage
                 if chunk.choices:
                     yield chunk.choices[0].delta.content or ""
 
@@ -275,6 +280,8 @@ class OpenAICompatProvider:
             yield from _drop_think(deltas())
         except openai.APIError as exc:
             raise LLMError(f"{self.name} stream failed ({type(exc).__name__}): {exc}") from exc
+        finally:
+            self._record(final_usage[0])  # one call, even if the consumer stopped early
 
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float

@@ -125,3 +125,16 @@ def test_settings_drive_retrieval_and_tool_limits():
     assert cfg.candidate_pool(2) == 12 and cfg.candidate_pool(5) == 20
     k_spec = tool_specs(cfg)[0]["function"]["parameters"]["properties"]["k"]
     assert k_spec["maximum"] == 6 and "default 3" in k_spec["description"]
+
+
+def test_stream_with_usage_on_every_chunk_counts_one_call():
+    """Gemini reports the running usage total on every chunk: still one call, final totals."""
+
+    def chunk(text: str, n: int) -> Any:
+        return NS(choices=[NS(delta=NS(content=text))], usage=NS(prompt_tokens=10, completion_tokens=n))
+
+    p, _ = _provider(iter([chunk("Sec", 1), chunk("tion", 2), chunk(" 420", 3)]))
+    with usage.run_scope(max_calls=5, max_tokens=1000, timeout_s=30):
+        assert "".join(p.stream([("user", "q")], 32, 0.0)) == "Section 420"
+        u = usage.current().usage
+        assert u.calls == 1 and u.total_tokens == 13
