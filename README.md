@@ -60,7 +60,8 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | run | items | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) | p50 / p95 latency |
 |---|---|---|---|---|---|---|---|---|
 | `20261201-072510-56e7bfc-full-hybrid-legalbert-groq` | 44 | legal-bert-base-uncased | qwen/qwen3.8-27b | 54% | 73% | – | 4.8 | 35.1s / 71.2s |
-| `20261201-115843-a22787a-full-hybrid-bge-cerebras` | 25 | bge-small-en-v1.5 | cerebras: qwen-3.8-27b | 96% | 88% | 100% | 4.7 | 2.3s / 4.4s |
+| `20261201-122626-ac78ad9-full-hybrid-bge-gemini` | 25 | bge-small-en-v1.5 | gemini: gemini-3.5-flash-lite | 96% | 88% | 100% | 4.7 | 29.8s / 31.6s |
+| `20261201-122754-ac78ad9-full-hybrid-bge-cerebras` | 25 | bge-small-en-v1.5 | cerebras: qwen-3.8-27b | 96% | 88% | 100% | 4.7 | 2.2s / 4.4s |
 
 **Sweep: `derived.jsonl`** (44 items, BAAI/bge-small-en-v1.5, recursive chunking; top 5 of 30 grid points by recall@5, current default marked; `sweep-derived-20261201-120918-79f195b`)
 
