@@ -123,6 +123,10 @@ class GroqProvider:
             return self._client.chat.completions.create(model=self.model, **kwargs)
         except groq.APIError as exc:
             raise LLMError(f"Groq request failed ({type(exc).__name__}): {exc}") from exc
+        except TypeError as exc:
+            # SDK/parameter mismatch: surface as an LLM failure so the graph still terminates.
+            logger.exception("Groq client rejected the request parameters")
+            raise LLMError(f"Groq client error: {exc}") from exc
 
     @staticmethod
     def _record(resp: Any) -> None:
@@ -145,14 +149,15 @@ class GroqProvider:
         import groq
 
         resp = self._create(
-            messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature), stream=True,
-            stream_options={"include_usage": True},
-        )  # fmt: skip
+            messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature), stream=True
+        )
         in_think = False
         try:
             for chunk in resp:
-                if getattr(chunk, "usage", None):
-                    self._record(chunk)
+                # Groq reports token usage on the last chunk, under x_groq.usage.
+                x_groq = getattr(chunk, "x_groq", None)
+                if x_groq is not None and getattr(x_groq, "usage", None) is not None:
+                    self._record(x_groq)
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta.content or ""

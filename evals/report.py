@@ -61,7 +61,8 @@ def build() -> str:
         lines += [
             "**Full system** (LLM in the loop; `verified` is an LLM-judged grounding check, not accuracy)",
             "",
-            "| run | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) | p50 / p95 latency |",
+            "| run | embedding | LLM | answer coverage | evidence hit | verified | LLM calls (mean) "
+            "| p50 / p95 latency |",
             "|---|---|---|---|---|---|---|---|",
         ]
         for name, r in full:
