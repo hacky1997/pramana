@@ -38,7 +38,8 @@ class Settings(BaseSettings):
     corpus_dir: Path = Path("data/corpus")
     vector_db_dir: Path = Field(Path("vector_db"), validation_alias=AliasChoices("VECTOR_DB_DIR", "CHROMA_DB_DIR"))
     chroma_collection_name: str = "legal_rag_collection"
-    embedding_model: str = "nlpaueb/legal-bert-base-uncased"
+    # DECISION (ADR 0002): retrieval-trained BGE-small beat LegalBERT on every retrieval metric.
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
     device: str = "auto"
 
     # ── LLM ───────────────────────────────────────────────────────────────
