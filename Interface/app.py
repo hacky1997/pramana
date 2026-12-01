@@ -1,72 +1,92 @@
 # Interface/app.py
+from __future__ import annotations
+
 import os
-import uvicorn
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from typing import Literal, Optional
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 import utils
+from config import get_config
 from Interface.rag_service import rag_service
+
+_CFG = get_config()
+logger = utils.get_logger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. Hijack all prints and route them strictly to server.log
     utils.setup_headless_logging()
-    logger = utils.get_logger(__name__)
     logger.info("Starting up FastAPI application...")
-    
-    # 2. Load models, database, and compile the Agentic Graph
     rag_service.initialize()
-    
     yield
-    
     logger.info("Shutting down FastAPI application...")
+
 
 app = FastAPI(title="Agentic Legal RAG", lifespan=lifespan)
 
-# Resolve paths dynamically so it works no matter where you run the script from
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-# Make sure these folders exist to avoid FastAPI startup crashes
-os.makedirs(os.path.join(BASE_DIR, "static"), exist_ok=True)
-os.makedirs(os.path.join(BASE_DIR, "templates"), exist_ok=True)
-
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
-# Define the expected JSON payload for the chat endpoint
+TemplateName = Literal["default_qa", "chain_of_thought_legal", "summarize_statute", "compare_clauses"]
+
+
 class ChatRequest(BaseModel):
-    query: str
-    top_k: int = 5
-    template_name: str = "default_qa"
+    query: str = Field(..., min_length=1, max_length=_CFG["MAX_QUERY_CHARS"])
+    top_k: Optional[int] = Field(default=None, ge=1, le=_CFG["MAX_TOP_K"])
+    template_name: TemplateName = "default_qa"
     hybrid: bool = False
     rerank: bool = False
 
+    @field_validator("query")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("query must not be blank")
+        return v
+
+
 @app.get("/", response_class=HTMLResponse)
 async def get_ui(request: Request):
-    """Serves the main HTML interface."""
     return templates.TemplateResponse(request=request, name="index.html")
 
+
+# Plain `def`: FastAPI runs it in a worker thread, so a long agent run does not
+# block the event loop (and /health stays responsive).
 @app.post("/chat")
-async def chat_endpoint(request: ChatRequest):
-    """Receives UI requests, invokes the RAG agent, and returns JSON."""
-    result = rag_service.chat(
-        query=request.query,
-        top_k=request.top_k,
-        template_name=request.template_name,
-        hybrid=request.hybrid,
-        rerank=request.rerank
-    )
-    return result
+def chat_endpoint(request: ChatRequest):
+    if not rag_service.is_ready:
+        raise HTTPException(status_code=503, detail="Service is still loading models.")
+    try:
+        return rag_service.chat(
+            query=request.query,
+            top_k=request.top_k,
+            template_name=request.template_name,
+            hybrid=request.hybrid,
+            rerank=request.rerank,
+        )
+    except (RuntimeError, ValueError, KeyError) as exc:
+        logger.exception("Chat request failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Internal error while answering the question.") from exc
+
 
 @app.get("/health")
 async def health_check():
-    """Quick endpoint to verify the server and models are fully loaded."""
-    return {"status": "ok", "ready": rag_service.is_ready}
+    return {
+        "status": "ok",
+        "ready": rag_service.is_ready,
+        "llm_provider": rag_service.provider_name or None,
+        "indexed_chunks": rag_service.collection_size,
+    }
+
 
 if __name__ == "__main__":
-    # Provides a clean startup path
-    uvicorn.run("Interface.app:app", host="127.0.0.1", port=8080, reload=False)
+    uvicorn.run("Interface.app:app", host=_CFG["HOST"], port=_CFG["PORT"], reload=False)

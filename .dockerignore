@@ -7,3 +7,11 @@ __pycache__/
 vector_db/
 results/
 server.log
+# secrets / local state / large artifacts
+API_KEYS.txt
+memory/*.db
+Qwen*/
+logs/
+*.log
+tests/
+.pytest_cache/
