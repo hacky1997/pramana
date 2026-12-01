@@ -15,6 +15,8 @@ import sys
 import tempfile
 import unittest
 
+import pytest
+
 SKIP_LLM = os.environ.get("SKIP_LLM", "0") == "1"
 
 SYNTHETIC_LEGAL_TEXT = """
@@ -93,6 +95,7 @@ class TestChunkingStrategies(unittest.TestCase):
                     )
 
 
+@pytest.mark.network
 class TestEmbedding(unittest.TestCase):
     def test_embed_shape(self):
         import sys; sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -151,6 +154,7 @@ class TestPromptBuilder(unittest.TestCase):
         self.assertIn("What is breach?", prompt)
 
 
+@pytest.mark.network
 @unittest.skipIf(SKIP_LLM, "SKIP_LLM=1 - skipping full pipeline test")
 class TestFullPipelineCPU(unittest.TestCase):
     def setUp(self):
@@ -169,6 +173,7 @@ class TestFullPipelineCPU(unittest.TestCase):
         config["VECTOR_DB_DIR"] = os.path.join(self.tmpdir, "db")
         config["RESULTS_DIR"] = os.path.join(self.tmpdir, "results")
         config["DEVICE"]      = "cpu"
+        config["CHROMA_COLLECTION_NAME"] = "smoke_test_collection"
         ensure_dirs(config)
 
         # Write synthetic doc
@@ -187,9 +192,9 @@ class TestFullPipelineCPU(unittest.TestCase):
         self.assertGreater(len(chunks), 0)
 
         from generate.generator import load_generator, load_prompt_templates, rag_answer
-        gen_model, gen_tok = load_generator(config["GENERATION_MODEL"], "cpu")
+        load_generator(config)  # Groq / local / mock, whichever is configured
         templates = load_prompt_templates("prompt_templates.json")
-        result = rag_answer("What are the termination conditions?", chunks, gen_model, gen_tok, "cpu", templates=templates)
+        result = rag_answer("What are the termination conditions?", chunks, templates=templates)
         self.assertIsInstance(result["answer"], str)
         self.assertGreater(len(result["answer"]), 0)
 

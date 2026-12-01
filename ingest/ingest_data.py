@@ -11,7 +11,6 @@ Run:  python -m ingest.ingest_data [--strategy recursive] [--chunk-size 256] [--
 
 import argparse
 import hashlib
-import logging
 import sys
 import time
 from pathlib import Path
@@ -29,8 +28,13 @@ console = Console()
 
 
 def compute_doc_id(filepath: str, chunk_index: int) -> str:
+    """Stable chunk id. Callers pass a corpus-relative path so ids survive moving the repo."""
     raw = f"{filepath}::{chunk_index}"
     return hashlib.md5(raw.encode()).hexdigest()
+
+
+def _content_hash(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
 def run_ingest(
@@ -56,8 +60,8 @@ def run_ingest(
         logger.info("--force set: deleting and recreating collection '%s'", config["CHROMA_COLLECTION_NAME"])
         try:
             client.delete_collection(config["CHROMA_COLLECTION_NAME"])
-        except Exception:
-            pass
+        except (ValueError, chromadb.errors.NotFoundError):
+            logger.info("Collection did not exist; nothing to delete.")
 
     collection = client.get_or_create_collection(
         name=config["CHROMA_COLLECTION_NAME"],
@@ -70,65 +74,74 @@ def run_ingest(
 
     summary_rows = []
 
+    corpus_root = Path(config["CORPUS_DIR"]).resolve()
+
     try:
         for filepath in corpus_files:
-            fname = Path(filepath).name
+            rel = Path(filepath).resolve().relative_to(corpus_root).as_posix()
             t0 = time.time()
-            ingested = skipped = 0
+            ingested = skipped = removed = 0
 
             try:
                 text = utils.read_file(filepath)
-            except Exception as exc:
-                logger.error("Failed to read %s: %s", fname, exc)
-                summary_rows.append((fname, 0, 0, "READ ERROR"))
+            except (OSError, ValueError, RuntimeError) as exc:
+                logger.error("Failed to read %s: %s", rel, exc)
+                summary_rows.append((rel, 0, 0, 0, "READ ERROR"))
                 continue
 
             chunks = chunker(text, chunk_size, overlap)
             if not chunks:
-                logger.warning("No chunks produced for %s", fname)
+                logger.warning("No chunks produced for %s", rel)
                 continue
 
-            ids_to_upsert, texts_to_upsert, metas_to_upsert = [], [], []
+            # Everything currently indexed for this file (one query, not one per chunk).
+            existing = collection.get(where={"source": rel}, include=["metadatas"])
+            existing_hash = {
+                cid: (meta or {}).get("content_hash") for cid, meta in zip(existing["ids"], existing["metadatas"])
+            }
 
+            ids, texts, metas = [], [], []
             for i, chunk in enumerate(chunks):
-                doc_id = compute_doc_id(filepath, i)
-                existing = collection.get(ids=[doc_id])
-                if existing["ids"] and not force:
+                doc_id = compute_doc_id(rel, i)
+                h = _content_hash(chunk)
+                if not force and existing_hash.get(doc_id) == h:
                     skipped += 1
                     continue
-                ids_to_upsert.append(doc_id)
-                texts_to_upsert.append(chunk)
-                metas_to_upsert.append({
-                    "source": fname,
+                ids.append(doc_id)
+                texts.append(chunk)
+                metas.append({
+                    "source": rel,
                     "chunk_index": i,
                     "strategy": strategy,
                     "chunk_size": chunk_size,
                     "char_count": len(chunk),
                     "word_count": len(chunk.split()),
+                    "content_hash": h,
                 })
 
-            if texts_to_upsert:
-                embeddings = embed_texts(
-                    texts_to_upsert, embed_model, embed_tokenizer, config["DEVICE"]
-                )
-                collection.upsert(
-                    ids=ids_to_upsert,
-                    embeddings=embeddings.tolist(),
-                    documents=texts_to_upsert,
-                    metadatas=metas_to_upsert,
-                )
-                ingested = len(texts_to_upsert)
+            # Chunks left over from an earlier, longer chunking of this file.
+            current_ids = {compute_doc_id(rel, i) for i in range(len(chunks))}
+            stale = [cid for cid in existing_hash if cid not in current_ids]
+            if stale:
+                collection.delete(ids=stale)
+                removed = len(stale)
+
+            if texts:
+                embeddings = embed_texts(texts, embed_model, embed_tokenizer, config["DEVICE"])
+                collection.upsert(ids=ids, embeddings=embeddings.tolist(), documents=texts, metadatas=metas)
+                ingested = len(texts)
 
             elapsed = round(time.time() - t0, 2)
-            logger.info("Ingested %d, skipped %d chunks from %s in %.2fs", ingested, skipped, fname, elapsed)
-            summary_rows.append((fname, ingested, skipped, f"{elapsed}s"))
+            logger.info("%s: ingested %d, skipped %d, removed %d stale in %.2fs",
+                        rel, ingested, skipped, removed, elapsed)
+            summary_rows.append((rel, ingested, skipped, removed, f"{elapsed}s"))
 
     except KeyboardInterrupt:
         logger.warning("Ingestion interrupted by user. Progress so far has been saved.")
         sys.exit(0)
 
     table = Table(title="Ingestion Summary", show_lines=True)
-    for col in ["File", "Chunks Ingested", "Chunks Skipped", "Time"]:
+    for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
         table.add_column(col)
     for row in summary_rows:
         table.add_row(*[str(x) for x in row])

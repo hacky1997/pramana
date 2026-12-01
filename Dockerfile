@@ -25,7 +25,9 @@ RUN python -c "import nltk; nltk.download('punkt', quiet=True); nltk.download('p
 # Copy the rest of the application code
 COPY . .
 
-# Expose the port your FastAPI server runs on
+# Bind to all interfaces in the container (default is 127.0.0.1 for local runs)
+ENV HOST=0.0.0.0 PORT=8080 LOG_FILE=/app/logs/server.log
+
 EXPOSE 8080
 
 # Command to run the application

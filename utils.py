@@ -62,7 +62,11 @@ def get_logger(name: str) -> logging.Logger:
         logger.propagate = False
 
         # Resolve path to project root (assuming utils.py is in root)
-        log_file = Path(__file__).parent / "server.log"
+        # DECISION: read LOG_FILE straight from the environment - loggers are created
+        # at import time, before config.get_config() runs. Docker sets it to a
+        # mounted logs/ directory.
+        log_file = Path(os.getenv("LOG_FILE") or Path(__file__).parent / "server.log")
+        log_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Create file handler in append mode
         file_handler = logging.FileHandler(log_file, mode='a', encoding='utf-8')

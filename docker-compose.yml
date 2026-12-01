@@ -1,16 +1,23 @@
-version: '3.8'
-
 services:
   agentic-rag:
     build: .
     container_name: agentic-rag-server
     ports:
       - "8080:8080"
+    # Secrets (GROQ_API_KEY) come from .env at runtime - never baked into the image.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0          # listen on all interfaces inside the container
+      PORT: "8080"
+      LOG_FILE: /app/logs/server.log
     volumes:
-      # Mount the persistent database so it survives container restarts
       - ./vector_db:/app/vector_db
-      # Mount the corpus so you can easily drop in new files from your host
       - ./legal_corpus:/app/legal_corpus
-      # Mount the log file so you can tail it locally
-      - ./server.log:/app/server.log
+      - ./logs:/app/logs     # a directory mount: works even if no log exists yet
+      - hf-cache:/root/.cache/huggingface
     restart: unless-stopped
+
+volumes:
+  hf-cache:

@@ -103,7 +103,9 @@ def embed_texts(
     all_embeddings: List[np.ndarray] = []
 
     with torch.no_grad():
-        for i in tqdm(range(0, len(texts), batch_size), desc="Embedding batches"):
+        # Progress bar only for real batch jobs; per-query calls would spam stderr/the log.
+        for i in tqdm(range(0, len(texts), batch_size), desc="Embedding batches",
+                      disable=len(texts) <= batch_size):
             batch = texts[i : i + batch_size]
             encoded = tokenizer(
                 batch,
