@@ -15,36 +15,6 @@ from memory.memory import MemoryManager
 logger = utils.get_logger(__name__)
 
 
-def _normalise_config(config: dict) -> dict:
-    """
-    Make older/newer config names work together.
-    """
-    # Vector DB path aliases
-    vector_db_dir = (
-        config.get("CHROMA_DB_DIR")
-        or config.get("VECTOR_DB_DIR")
-        or "vector_db"
-    )
-    config["CHROMA_DB_DIR"] = vector_db_dir
-    config["VECTOR_DB_DIR"] = vector_db_dir
-
-    # Local Qwen model path aliases
-    local_qwen_dir = (
-        config.get("LOCAL_QWEN_MODEL_DIR")
-        or config.get("GENERATION_MODEL")
-        or config.get("GENAI_MODEL")
-        or "./Qwen2.5-1.5B-Instruct"
-    )
-    config["LOCAL_QWEN_MODEL_DIR"] = local_qwen_dir
-    config["GENERATION_MODEL"] = local_qwen_dir
-    config["GENAI_MODEL"] = local_qwen_dir
-
-    # Safe defaults
-    config.setdefault("DEVICE", "cpu")
-    config.setdefault("CHROMA_COLLECTION_NAME", "legal_rag")
-    return config
-
-
 def cmd_ingest(args, config):
     run_ingest(
         strategy=args.strategy,
@@ -83,8 +53,8 @@ def cmd_chat(args, config):
         config["EMBEDDING_MODEL"], config["DEVICE"]
     )
 
-    console.print("[cyan]Loading local generator…[/cyan]")
-    load_generator(config["GENERATION_MODEL"], config["DEVICE"])
+    provider = load_generator(config)
+    console.print(f"[cyan]LLM provider: {provider.name}[/cyan]")
 
     templates = load_prompt_templates("prompt_templates.json")
 
@@ -198,7 +168,6 @@ def cmd_chat(args, config):
 
 def main():
     config = utils.load_env()
-    config = _normalise_config(config)
     utils.ensure_dirs(config)
 
     parser = argparse.ArgumentParser(description="Legal RAG Pipeline")

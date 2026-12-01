@@ -14,60 +14,19 @@ from typing import List
 import sys
 
 import pandas as pd
-from dotenv import load_dotenv
 
 
 # ─────────────────────────── configuration ───────────────────────────────────
 
 def load_env() -> dict:
-    """Load configuration from .env if it exists, else fall back to config.py.
+    """Return the project configuration.
 
-    Returns:
-        dict: Configuration keys: CORPUS_DIR, VECTOR_DB_DIR, RESULTS_DIR,
-              EMBEDDING_MODEL, GENERATION_MODEL, CHROMA_COLLECTION_NAME, DEVICE.
+    Kept for backwards compatibility; delegates to ``config.get_config()`` so the
+    CLI, web server, ingestion and experiments all see the same typed config.
     """
-    # Try loading .env first (optional)
-    load_dotenv(override=False)
+    from config import get_config
 
-    # Check if .env actually set anything meaningful
-    corpus_from_env = os.getenv("CORPUS_DIR")
-
-    if corpus_from_env:
-        # .env is present and has values - use it
-        device_env = os.getenv("DEVICE", "auto")
-    else:
-        # No .env - fall back to config.py
-        try:
-            from config import CONFIG
-            return CONFIG.copy()
-        except ImportError:
-            pass
-        device_env = "auto"
-
-    # Auto-detect device
-    if device_env == "auto":
-        try:
-            import torch
-            if torch.cuda.is_available():
-                device = "cuda"
-            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-                device = "mps"
-            else:
-                device = "cpu"
-        except ImportError:
-            device = "cpu"
-    else:
-        device = device_env
-
-    return {
-        "CORPUS_DIR":             os.getenv("CORPUS_DIR", "legal_corpus"),
-        "VECTOR_DB_DIR":          os.getenv("VECTOR_DB_DIR", "vector_db"),
-        "RESULTS_DIR":            os.getenv("RESULTS_DIR", "results"),
-        "EMBEDDING_MODEL":        os.getenv("EMBEDDING_MODEL", "nlpaueb/legal-bert-base-uncased"),
-        "GENERATION_MODEL":       os.getenv("GENERATION_MODEL", "microsoft/Phi-3-mini-4k-instruct"),
-        "CHROMA_COLLECTION_NAME": os.getenv("CHROMA_COLLECTION_NAME", "legal_rag_collection"),
-        "DEVICE":                 device,
-    }
+    return get_config()
 
 
 # ─────────────────────────── logging ─────────────────────────────────────────

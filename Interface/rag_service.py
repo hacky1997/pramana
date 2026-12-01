@@ -39,9 +39,8 @@ class RAGService:
 
         # 3. Load Generation Model (or Client)
         logger.info("Loading Generator Model/Client...")
-        gen_model, gen_tokenizer = load_generator(
-            self.config["GENERATION_MODEL"], self.config["DEVICE"]
-        )
+        provider = load_generator(self.config)
+        self.provider_name = provider.name
 
         # 4. Load Prompt Templates
         logger.info("Loading Prompt Templates...")

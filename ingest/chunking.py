@@ -22,7 +22,6 @@ import logging
 import re
 from typing import Callable, List, Optional
 
-from matplotlib import text
 import numpy as np
 
 logger = logging.getLogger(__name__)

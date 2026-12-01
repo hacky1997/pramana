@@ -30,20 +30,25 @@ class RetrievedChunk:
 
 
 def load_collection(config):
-    db_dir = config.get("CHROMA_DB_DIR") or config.get("VECTOR_DB_DIR")
+    """Open (or create, empty) the Chroma collection.
+
+    A missing collection no longer crashes startup: the app boots with an empty
+    index, retrieval returns no chunks, and the log says to run ingestion.
+    """
+    db_dir = config.get("VECTOR_DB_DIR") or config.get("CHROMA_DB_DIR")
     if not db_dir:
-        raise KeyError("Missing CHROMA_DB_DIR / VECTOR_DB_DIR in config")
+        raise KeyError("Missing VECTOR_DB_DIR in config")
 
     client = chromadb.PersistentClient(path=db_dir)
-    # client = chromadb.PersistentClient(path=config["CHROMA_DB_DIR"])
-
-    try:
-        collection = client.get_collection(config["CHROMA_COLLECTION_NAME"])
-    except Exception:
-        raise RuntimeError(
-            f"Collection '{config['CHROMA_COLLECTION_NAME']}' not found. Run ingestion first."
+    collection = client.get_or_create_collection(
+        name=config["CHROMA_COLLECTION_NAME"],
+        metadata={"hnsw:space": "cosine"},
+    )
+    if collection.count() == 0:
+        logger.warning(
+            "Collection '%s' is empty. Run `python main.py ingest` to index the corpus.",
+            config["CHROMA_COLLECTION_NAME"],
         )
-
     return collection
 
 
@@ -98,6 +103,10 @@ def retrieve(
     Pure embedding retrieval.
     """
 
+    total = collection.count()
+    if total == 0 or top_k <= 0:
+        return []
+
     query_embedding = embed_texts(
         [query],
         embed_model,
@@ -105,7 +114,7 @@ def retrieve(
         device,
     )[0]
 
-    n_results = min(max(top_k, 1), collection.count())
+    n_results = min(top_k, total)
 
     results = collection.query(
         query_embeddings=[query_embedding],
