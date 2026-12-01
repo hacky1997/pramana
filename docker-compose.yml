@@ -1,7 +1,6 @@
 services:
-  agentic-rag:
+  legal-rag:
     build: .
-    container_name: agentic-rag-server
     ports:
       - "8080:8080"
     # Secrets (GROQ_API_KEY) come from .env at runtime - never baked into the image.
@@ -9,15 +8,15 @@ services:
       - path: .env
         required: false
     environment:
-      HOST: 0.0.0.0          # listen on all interfaces inside the container
-      PORT: "8080"
-      LOG_FILE: /app/logs/server.log
+      HOST: 0.0.0.0
+      VECTOR_DB_DIR: /data/vector_db
+      MEMORY_DB_PATH: /data/memory.db
+      CORPUS_DIR: /app/corpus
+      LOG_FILE: /data/logs/server.log
     volumes:
-      - ./vector_db:/app/vector_db
-      - ./legal_corpus:/app/legal_corpus
-      - ./logs:/app/logs     # a directory mount: works even if no log exists yet
-      - hf-cache:/root/.cache/huggingface
+      - data:/data
+      - ./text_corpus:/app/corpus:ro
     restart: unless-stopped
 
 volumes:
-  hf-cache:
+  data:

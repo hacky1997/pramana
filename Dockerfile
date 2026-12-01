@@ -1,34 +1,24 @@
-# Use an official lightweight Python image
-FROM python:3.11-slim
-
-# Set environment variables for optimal Python behavior in Docker
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-
-# Set the working directory inside the container
+# syntax=docker/dockerfile:1.7
+FROM python:3.11-slim AS build
+COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
+# Dependencies first (cached layer), CPU-only torch on Linux via pyproject's index.
+COPY pyproject.toml uv.lock README.md ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+COPY src ./src
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
-# Install system dependencies (required for some Python packages)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy the requirements file first to leverage Docker cache
-COPY requirements.txt .
-
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Pre-download NLTK tokenizers required for your chunking strategies
-RUN python -c "import nltk; nltk.download('punkt', quiet=True); nltk.download('punkt_tab', quiet=True)"
-
-# Copy the rest of the application code
-COPY . .
-
-# Bind to all interfaces in the container (default is 127.0.0.1 for local runs)
-ENV HOST=0.0.0.0 PORT=8080 LOG_FILE=/app/logs/server.log
-
+FROM python:3.11-slim AS runtime
+RUN useradd --create-home --uid 10001 app && mkdir -p /data && chown app:app /data
+WORKDIR /app
+COPY --from=build --chown=app:app /app /app
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 \
+    HOST=0.0.0.0 PORT=8080 LOG_FILE=/data/logs/server.log \
+    VECTOR_DB_DIR=/data/vector_db MEMORY_DB_PATH=/data/memory.db CORPUS_DIR=/app/corpus \
+    HF_HOME=/data/hf
+USER app
 EXPOSE 8080
-
-# Command to run the application
-CMD ["python", "-m", "Interface.app"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health').status==200 else 1)"
+CMD ["legal-rag", "serve"]

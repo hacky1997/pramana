@@ -1,0 +1,151 @@
+"""
+Ingestion pipeline: read corpus files, chunk, embed, upsert into Chroma.
+
+Idempotent: unchanged chunks are skipped by content hash; chunks left over from
+an earlier, longer chunking of a file are deleted. Run via `legal-rag ingest`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import sys
+import time
+from pathlib import Path
+
+import chromadb
+from chromadb.api.types import Metadata
+from rich.console import Console
+from rich.table import Table
+
+from legal_rag.ingest.chunking import get_chunker
+from legal_rag.ingest.readers import list_corpus_files, read_file
+from legal_rag.obs.logging import get_logger
+from legal_rag.retrieval.embeddings import embed_texts, load_embedding_model
+from legal_rag.settings import Settings, get_settings
+
+logger = get_logger(__name__)
+console = Console()
+
+
+def compute_doc_id(filepath: str, chunk_index: int) -> str:
+    """Stable chunk id. Callers pass a corpus-relative path so ids survive moving the repo."""
+    raw = f"{filepath}::{chunk_index}"
+    return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()
+
+
+def _content_hash(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()
+
+
+def run_ingest(
+    strategy: str = "recursive",
+    chunk_size: int = 256,
+    overlap: int = 32,
+    force: bool = False,
+    config: Settings | None = None,
+):
+    if config is None:
+        config = get_settings()
+
+    chunker = get_chunker(strategy)
+    corpus_files = list_corpus_files(str(config.corpus_dir))
+    if not corpus_files:
+        logger.warning("No files found in corpus dir: %s", config.corpus_dir)
+        return
+
+    client = chromadb.PersistentClient(path=str(config.vector_db_dir))
+
+    if force:
+        logger.info("--force set: deleting and recreating collection '%s'", config.chroma_collection_name)
+        try:
+            client.delete_collection(config.chroma_collection_name)
+        except (ValueError, chromadb.errors.NotFoundError):
+            logger.info("Collection did not exist; nothing to delete.")
+
+    collection = client.get_or_create_collection(
+        name=config.chroma_collection_name,
+        metadata={"hnsw:space": "cosine"},
+    )
+
+    embed_model, embed_tokenizer = load_embedding_model(config.embedding_model, config.device)
+
+    summary_rows = []
+
+    corpus_root = Path(config.corpus_dir).resolve()
+
+    try:
+        for filepath in corpus_files:
+            rel = Path(filepath).resolve().relative_to(corpus_root).as_posix()
+            t0 = time.time()
+            ingested = skipped = removed = 0
+
+            try:
+                text = read_file(filepath)
+            except (OSError, ValueError, RuntimeError) as exc:
+                logger.error("Failed to read %s: %s", rel, exc)
+                summary_rows.append((rel, 0, 0, 0, "READ ERROR"))
+                continue
+
+            chunks = chunker(text, chunk_size, overlap)
+            if not chunks:
+                logger.warning("No chunks produced for %s", rel)
+                continue
+
+            # Everything currently indexed for this file (one query, not one per chunk).
+            existing = collection.get(where={"source": rel}, include=["metadatas"])
+            existing_hash = {
+                cid: (meta or {}).get("content_hash")
+                for cid, meta in zip(existing["ids"], existing["metadatas"] or [], strict=True)
+            }
+
+            ids: list[str] = []
+            texts: list[str] = []
+            metas: list[Metadata] = []
+            for i, chunk in enumerate(chunks):
+                doc_id = compute_doc_id(rel, i)
+                h = _content_hash(chunk)
+                if not force and existing_hash.get(doc_id) == h:
+                    skipped += 1
+                    continue
+                ids.append(doc_id)
+                texts.append(chunk)
+                metas.append(
+                    {
+                        "source": rel,
+                        "chunk_index": i,
+                        "strategy": strategy,
+                        "chunk_size": chunk_size,
+                        "char_count": len(chunk),
+                        "word_count": len(chunk.split()),
+                        "content_hash": h,
+                    }
+                )
+
+            # Chunks left over from an earlier, longer chunking of this file.
+            current_ids = {compute_doc_id(rel, i) for i in range(len(chunks))}
+            stale = [cid for cid in existing_hash if cid not in current_ids]
+            if stale:
+                collection.delete(ids=stale)
+                removed = len(stale)
+
+            if texts:
+                embeddings = embed_texts(texts, embed_model, embed_tokenizer, config.device)
+                collection.upsert(ids=ids, embeddings=embeddings.tolist(), documents=texts, metadatas=metas)
+                ingested = len(texts)
+
+            elapsed = round(time.time() - t0, 2)
+            logger.info(
+                "%s: ingested %d, skipped %d, removed %d stale in %.2fs", rel, ingested, skipped, removed, elapsed
+            )
+            summary_rows.append((rel, ingested, skipped, removed, f"{elapsed}s"))
+
+    except KeyboardInterrupt:
+        logger.warning("Ingestion interrupted by user. Progress so far has been saved.")
+        sys.exit(0)
+
+    table = Table(title="Ingestion Summary", show_lines=True)
+    for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
+        table.add_column(col)
+    for row in summary_rows:
+        table.add_row(*[str(x) for x in row])
+    console.print(table)
