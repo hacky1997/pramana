@@ -45,12 +45,34 @@ class Settings(BaseSettings):
     # ── LLM ───────────────────────────────────────────────────────────────
     # DECISION: "auto" = Groq if GROQ_API_KEY is set, else the local model if its
     # folder exists, else the labelled mock. Keeps a fresh clone bootable.
-    llm_provider: Literal["auto", "groq", "local", "mock"] = "auto"
+    llm_provider: Literal["auto", "groq", "cerebras", "gemini", "mistral", "openai", "local", "mock"] = "auto"
     groq_api_key: SecretStr = SecretStr("")
     # DECISION: a non-reasoning chat model. Routing/grading calls use 4-8 token
     # budgets; reasoning models (openai/gpt-oss-*) spend those on hidden reasoning.
     groq_model: str = "qwen/qwen3.8-27b"
     groq_timeout: float = 60.0
+
+    # OpenAI-compatible providers, one generic client (llm/providers.py: OpenAICompatProvider).
+    # reasoning_effort: sent only when set. DECISION: Cerebras' qwen-3.8-27b reasons by default
+    # and returns nothing within the 4-8 token routing budgets; "none" makes it answer directly
+    # (measured 2026-12-01). Gemini answers directly by default and rejects "none" (HTTP 400).
+    cerebras_api_key: SecretStr = SecretStr("")
+    cerebras_model: str = "qwen-3.8-27b"
+    cerebras_base_url: str = "https://api.cerebras.ai/v1"
+    cerebras_reasoning_effort: str | None = "none"
+    google_api_key: SecretStr = Field(SecretStr(""), validation_alias=AliasChoices("GOOGLE_API_KEY", "GEMINI_API_KEY"))
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_reasoning_effort: str | None = None
+    mistral_api_key: SecretStr = SecretStr("")
+    mistral_model: str = "mistral-small-latest"
+    mistral_base_url: str = "https://api.mistral.ai/v1"
+    mistral_reasoning_effort: str | None = None
+    openai_api_key: SecretStr = SecretStr("")
+    openai_model: str = "gpt-5.4-mini"
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_reasoning_effort: str | None = None
+    llm_timeout: float = 60.0
     local_qwen_model_dir: Path = Field(
         Path("./Qwen2.5-1.5B-Instruct"),
         validation_alias=AliasChoices("LOCAL_QWEN_MODEL_DIR", "GENERATION_MODEL", "GENAI_MODEL"),
@@ -128,6 +150,16 @@ class Settings(BaseSettings):
     @property
     def groq_key(self) -> str:
         return self.groq_api_key.get_secret_value()
+
+    def compat_endpoint(self, name: str) -> tuple[str, str, str, str | None]:
+        """(base_url, api_key, model, reasoning_effort) for an OpenAI-compatible provider."""
+        key: SecretStr = getattr(self, "google_api_key" if name == "gemini" else f"{name}_api_key")
+        return (
+            getattr(self, f"{name}_base_url"),
+            key.get_secret_value(),
+            getattr(self, f"{name}_model"),
+            getattr(self, f"{name}_reasoning_effort"),
+        )
 
     @property
     def api_key_list(self) -> list[str]:

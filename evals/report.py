@@ -67,7 +67,11 @@ def build() -> str:
         ]
         for name, r in full:
             s, o = r["meta"]["settings"], r["summary"]["overall"]
-            llm = s.get("groq_model") if s.get("llm_provider") == "groq" else s.get("llm_provider")
+            llm = s.get("llm_model") or (
+                s.get("groq_model") if s.get("llm_provider") == "groq" else s.get("llm_provider")
+            )
+            if s.get("llm_model"):
+                llm = f"{s.get('llm_provider')}: {llm}"
             hit = o.get("evidence_hit", o.get("context_hit"))  # older runs used "context_hit"
             lines.append(
                 f"| `{name[:-5]}` | {s['embedding_model'].split('/')[-1]} | {llm} | {_fmt(o.get('answer_coverage'))} | "

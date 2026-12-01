@@ -30,6 +30,7 @@ dependencies = [
     "jinja2>=3.1",
     "structlog>=24.1",
     "prometheus-client>=0.20",
+    "openai>=3.61.0",
 ]
 
 [project.optional-dependencies]

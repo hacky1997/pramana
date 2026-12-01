@@ -89,6 +89,7 @@ All settings are environment variables (or `.env`), typed and validated in
 |---|---|---|
 | `GROQ_API_KEY` | – | real LLM; without it the mock is used |
 | `GROQ_MODEL` | `qwen/qwen3.8-27b` | must support tool calling |
+| `LLM_PROVIDER` | `auto` | `groq`, `cerebras`, `gemini`, `mistral`, `openai`, `local` or `mock`; each takes `<NAME>_API_KEY` + `<NAME>_MODEL` (Gemini: `GOOGLE_API_KEY`) |
 | `EMBEDDING_MODEL` | see settings | changing it needs `legal-rag ingest` (separate index per model) |
 | `AUTH_MODE` / `API_KEYS` | `none` / – | set `api_key` for any public deployment |
 | `MAX_AGENT_STEPS`, `RUN_MAX_LLM_CALLS`, `RUN_TIMEOUT_S` | 6, 24, 90 | cost and latency bounds |

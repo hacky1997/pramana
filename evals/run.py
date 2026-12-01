@@ -192,7 +192,8 @@ def main() -> None:
 
         provider = get_provider(settings)
         meta["settings"].update(
-            llm_provider=provider.name, groq_model=settings.groq_model, web_search=settings.web_search_enabled,
+            llm_provider=provider.name, llm_model=getattr(provider, "model", None), groq_model=settings.groq_model,
+            web_search=settings.web_search_enabled,
             max_agent_steps=settings.max_agent_steps, max_rewrite_loops=settings.max_rewrite_loops,
             verify_answers=settings.verify_answers,
         )  # fmt: skip

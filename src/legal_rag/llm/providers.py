@@ -2,6 +2,7 @@
 Pluggable LLM backends.
 
   * GroqProvider      - hosted API (default when GROQ_API_KEY is set).
+  * OpenAICompatProvider - any OpenAI-compatible API (Cerebras, Gemini, Mistral, OpenAI).
   * LocalQwenProvider - local Hugging Face checkpoint (offline, slow on CPU).
   * MockProvider      - deterministic stand-in so the app boots and tests run
                         without credentials. Its answers are always labelled.
@@ -87,6 +88,20 @@ def strip_reasoning(text: str) -> str:
     return text.strip()
 
 
+def _drop_think(deltas: Iterator[str]) -> Iterator[str]:
+    """Drop inline <think>…</think> blocks from a stream of text deltas."""
+    in_think = False
+    for delta in deltas:
+        if "<think>" in delta:
+            in_think, delta = True, delta.split("<think>")[0]
+        if in_think:
+            if "</think>" not in delta:
+                continue
+            in_think, delta = False, delta.split("</think>", 1)[1]
+        if delta:
+            yield delta
+
+
 def _to_chat(messages: Sequence[Message]) -> list[ChatMessage]:
     return [{"role": role, "content": content} for role, content in messages]
 
@@ -151,25 +166,18 @@ class GroqProvider:
         resp = self._create(
             messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature), stream=True
         )
-        in_think = False
-        try:
+
+        def deltas() -> Iterator[str]:
             for chunk in resp:
                 # Groq reports token usage on the last chunk, under x_groq.usage.
                 x_groq = getattr(chunk, "x_groq", None)
                 if x_groq is not None and getattr(x_groq, "usage", None) is not None:
                     self._record(x_groq)
-                if not chunk.choices:
-                    continue
-                delta = chunk.choices[0].delta.content or ""
-                # Drop inline reasoning blocks while streaming.
-                if "<think>" in delta:
-                    in_think, delta = True, delta.split("<think>")[0]
-                if in_think:
-                    if "</think>" not in delta:
-                        continue
-                    in_think, delta = False, delta.split("</think>", 1)[1]
-                if delta:
-                    yield delta
+                if chunk.choices:
+                    yield chunk.choices[0].delta.content or ""
+
+        try:
+            yield from _drop_think(deltas())
         except groq.APIError as exc:
             raise LLMError(f"Groq stream failed ({type(exc).__name__}): {exc}") from exc
 
@@ -183,6 +191,89 @@ class GroqProvider:
         self._record(resp)
         msg = resp.choices[0].message
         return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
+
+
+# ─────────────────────────── OpenAI-compatible ────────────────────────────────
+
+
+class OpenAICompatProvider:
+    """Any endpoint that speaks the OpenAI chat-completions API with tool calling
+    (Cerebras, Gemini, Mistral, OpenAI, …). Endpoint, model and reasoning effort
+    come from settings; see ``Settings.compat_endpoint``."""
+
+    def __init__(
+        self, name: str, base_url: str, api_key: str, model: str,
+        reasoning_effort: str | None = None, timeout: float = 60.0,
+    ) -> None:  # fmt: skip
+        from openai import OpenAI
+
+        self.name = name
+        self.model = model
+        self._extra: dict[str, Any] = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
+        self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=2)
+
+    def _create(self, **kwargs: Any) -> Any:
+        import openai
+
+        try:
+            return self._client.chat.completions.create(model=self.model, **self._extra, **kwargs)
+        except openai.APIError as exc:
+            raise LLMError(f"{self.name} request failed ({type(exc).__name__}): {exc}") from exc
+        except TypeError as exc:
+            logger.exception("%s client rejected the request parameters", self.name)
+            raise LLMError(f"{self.name} client error: {exc}") from exc
+
+    @staticmethod
+    def _record(u: Any) -> None:
+        if u is not None:
+            usage.record(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
+
+    def complete(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> str:
+        resp = self._create(messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature))
+        self._record(resp.usage)
+        text = strip_reasoning(resp.choices[0].message.content or "") if resp.choices else ""
+        if not text:
+            raise LLMError(f"{self.name} returned an empty completion.")
+        return text
+
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]:
+        import openai
+
+        resp = self._create(
+            messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature),
+            stream=True, stream_options={"include_usage": True},
+        )  # fmt: skip
+
+        def deltas() -> Iterator[str]:
+            for chunk in resp:
+                self._record(getattr(chunk, "usage", None))  # usage arrives on the final chunk
+                if chunk.choices:
+                    yield chunk.choices[0].delta.content or ""
+
+        try:
+            yield from _drop_think(deltas())
+        except openai.APIError as exc:
+            raise LLMError(f"{self.name} stream failed ({type(exc).__name__}): {exc}") from exc
+
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn:
+        resp = self._create(
+            messages=list(messages), tools=list(tools), tool_choice="auto",
+            max_tokens=int(max_tokens), temperature=float(temperature),
+        )  # fmt: skip
+        self._record(resp.usage)
+        if not resp.choices:
+            raise LLMError(f"{self.name} returned no choices.")
+        msg = resp.choices[0].message
+        return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
+
+
+COMPAT_PROVIDERS = ("cerebras", "gemini", "mistral", "openai")
 
 
 # ─────────────────────────────── Local Qwen ───────────────────────────────────
@@ -345,6 +436,13 @@ def build_provider(config: Settings) -> LLMProvider:
             raise LLMError("LLM_PROVIDER=groq but GROQ_API_KEY is not set.")
         logger.info("LLM provider: Groq (%s)", config.groq_model)
         return GroqProvider(config.groq_key, config.groq_model, config.groq_timeout)
+    if choice in COMPAT_PROVIDERS:
+        base_url, key, model, effort = config.compat_endpoint(choice)
+        if not key:
+            env = "GOOGLE_API_KEY" if choice == "gemini" else f"{choice.upper()}_API_KEY"
+            raise LLMError(f"LLM_PROVIDER={choice} but {env} is not set.")
+        logger.info("LLM provider: %s (%s)", choice, model)
+        return OpenAICompatProvider(choice, base_url, key, model, effort, config.llm_timeout)
     model_dir = config.local_qwen_model_dir.expanduser()
     if choice == "local" or (choice == "auto" and model_dir.exists()):
         return LocalQwenProvider(str(model_dir), config.device, config.max_input_tokens)
