@@ -37,13 +37,7 @@ def create_agentic_rag_graph(
         },
     )
 
-    workflow.add_conditional_edges(
-        "policy_node",
-        edges["route_from_policy"],
-        {
-            "planner_node": "planner_node",
-        },
-    )
+    workflow.add_edge("policy_node", "planner_node")
 
     workflow.add_conditional_edges(
         "planner_node",
@@ -72,13 +66,7 @@ def create_agentic_rag_graph(
     workflow.add_edge("rewriter_node", "retriever_node")
     workflow.add_edge("web_search_node", "web_grader_node")
 
-    workflow.add_conditional_edges(
-        "web_grader_node",
-        edges["route_from_web_grader"],
-        {
-            "generator_node": "generator_node",
-        },
-    )
+    workflow.add_edge("web_grader_node", "generator_node")
 
     workflow.add_edge("generator_node", END)
 

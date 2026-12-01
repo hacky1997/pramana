@@ -6,6 +6,7 @@ import time
 
 import utils
 from agent.graph import create_agentic_rag_graph
+from agent.state import build_initial_state
 from generate.generator import load_generator, load_prompt_templates
 from ingest.generate_embeddings import load_embedding_model
 from ingest.ingest_data import run_ingest
@@ -29,8 +30,6 @@ def cmd_chat(args, config):
     from rich.console import Console
     from rich.panel import Panel
     from rich.text import Text
-
-    from memory.memory import MemoryManager
 
     console = Console()
 
@@ -106,27 +105,17 @@ def cmd_chat(args, config):
         resolved_query = memory.resolve_query(query)
         memory_context = memory.build_context(query)
 
-        initial_state = {
-            "original_query": query,
-            "current_query": resolved_query,
-            "sub_queries": [],
-            "retrieved_chunks": [],
-            "generation": "",
-            "loop_count": 0,
-            "web_search_count": 0,
-            "route_decision": "",
-            "grader_decision": "",
-            "domain_check": "",
-            "template_name": args.template,
-            "answer_style": "normal",
-            "retrieval_mode": "hybrid" if args.hybrid else "auto",
-            "top_k": args.top_k,
-            "hybrid_alpha": 0.6,
-            "force_rerank": args.rerank,
-            "memory_context": memory_context,
-            "session_id": memory.session_id,
-            "profile_id": memory.profile_id,
-        }
+        initial_state = build_initial_state(
+            query,
+            resolved_query=resolved_query,
+            template_name=args.template,
+            top_k=args.top_k,
+            hybrid=args.hybrid,
+            rerank=args.rerank,
+            memory_context=memory_context,
+            session_id=memory.session_id,
+            profile_id=memory.profile_id,
+        )
 
         console.print("[dim italic]Agent is thinking...[/dim italic]")
         final_state = agent_app.invoke(initial_state)
@@ -135,7 +124,10 @@ def cmd_chat(args, config):
         total_latency += latency
         questions_asked += 1
 
-        console.print(f"\n[bold yellow]Assistant:[/bold yellow] {final_state['generation']}\n")
+        console.print("\n[bold yellow]Assistant:[/bold yellow] ", end="")
+        console.print(final_state["generation"], markup=False)
+        if final_state.get("error"):
+            console.print(f"[red]⚠ {final_state['error']}[/red]", markup=False)
 
         sources = [
             f"{chunk.metadata.get('source', '?')} (chunk #{chunk.metadata.get('chunk_index', '?')})"
@@ -146,7 +138,8 @@ def cmd_chat(args, config):
         console.print(
             f"[dim]Sources: {', '.join(unique_sources)} | "
             f"Latency: {latency:.2f}s | "
-            f"Loops: {final_state.get('loop_count', 0)}[/dim]\n"
+            f"Loops: {final_state.get('loop_count', 0)} | "
+            f"LLM: {final_state.get('llm_provider', '?')}[/dim]\n"
         )
 
         memory.record_user_and_assistant_turn(
@@ -184,7 +177,7 @@ def main():
     p_ingest.add_argument("--force", action="store_true")
 
     p_chat = sub.add_parser("chat", help="Interactive RAG chat")
-    p_chat.add_argument("--top-k", type=int, default=5, dest="top_k")
+    p_chat.add_argument("--top-k", type=int, default=None, dest="top_k", help="default: chosen per query")
     p_chat.add_argument(
         "--template",
         default="default_qa",

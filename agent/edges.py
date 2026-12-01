@@ -1,5 +1,6 @@
 # agent/edges.py
-# Routing functions for the Agentic RAG graph.
+# Routing functions for the Agentic RAG graph. The rewrite loop is bounded by
+# MAX_REWRITE_LOOPS and web search runs at most once, so every run terminates.
 
 import utils
 from agent.state import AgenticRAGState
@@ -8,16 +9,14 @@ logger = utils.get_logger(__name__)
 
 
 def make_edges(config: dict):
-    MAX_REWRITE_LOOPS = config.get("MAX_REWRITE_LOOPS", 2)
+    max_rewrite_loops = int(config.get("MAX_REWRITE_LOOPS", 2))
+    web_enabled = bool(config.get("WEB_SEARCH_ENABLED", True))
 
     def route_from_domain_checker(state: AgenticRAGState) -> str:
-        if state["domain_check"] == "OFF_TOPIC":
+        if state.get("domain_check") == "OFF_TOPIC":
             logger.warning("Query classified as OFF_TOPIC - short-circuiting to generator.")
             return "generator_node"
         return "policy_node"
-
-    def route_from_policy(state: AgenticRAGState) -> str:
-        return "planner_node"
 
     def route_from_planner(state: AgenticRAGState) -> str:
         decision = state.get("route_decision", "SIMPLE")
@@ -25,34 +24,23 @@ def make_edges(config: dict):
             return "retriever_node"
         if decision == "COMPLEX":
             return "decomposer_node"
-        if decision == "AMBIGUOUS":
-            return "expander_node"
         return "expander_node"
 
     def route_from_grader(state: AgenticRAGState) -> str:
-        if state["grader_decision"] == "YES":
+        if state.get("grader_decision") == "YES":
             return "generator_node"
-
-        if state["loop_count"] < MAX_REWRITE_LOOPS and state["web_search_count"] == 0:
+        loops = int(state.get("loop_count", 0))
+        searched = int(state.get("web_search_count", 0)) > 0
+        if loops < max_rewrite_loops and not searched:
             return "rewriter_node"
-
-        if state["web_search_count"] == 0:
-            logger.warning(
-                "Rewrite budget exhausted (loop_count=%s). Routing to WEB SEARCH...",
-                state["loop_count"],
-            )
+        if web_enabled and not searched:
+            logger.warning("Rewrite budget exhausted (loop_count=%s). Routing to WEB SEARCH...", loops)
             return "web_search_node"
-
-        logger.warning("Web search used and grader still unsatisfied. Forcing generation.")
-        return "generator_node"
-
-    def route_from_web_grader(state: AgenticRAGState) -> str:
+        logger.warning("Retrieval budget exhausted and grader still unsatisfied. Forcing generation.")
         return "generator_node"
 
     return {
         "route_from_domain_checker": route_from_domain_checker,
-        "route_from_policy": route_from_policy,
         "route_from_planner": route_from_planner,
         "route_from_grader": route_from_grader,
-        "route_from_web_grader": route_from_web_grader,
     }
