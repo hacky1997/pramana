@@ -31,6 +31,8 @@ class Ranked:
 def chunk_matches(chunk: Ranked, passage: GoldPassage) -> bool:
     if chunk.source != passage.source:
         return False
+    if passage.match == "document":
+        return True
     body = norm(chunk.text)
     return any(norm(q) in body for q in passage.quotes)
 

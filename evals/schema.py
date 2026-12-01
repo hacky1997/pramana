@@ -6,7 +6,9 @@ Ground truth rules (enforced here, not by convention):
   * provenance is either ``derived:<rule>`` (deterministic extraction from the
     corpus) or ``human:<annotator>`` - LLM-written labels are rejected;
   * relevance is defined by *quotes* that must appear in a retrieved chunk, so
-    labels survive re-chunking and re-embedding (chunk ids do not).
+    labels survive re-chunking and re-embedding (chunk ids do not) - or, for
+    external datasets labelled at document level (IL-TUR statute identification),
+    by the source document itself (``match="document"``).
 """
 
 from __future__ import annotations
@@ -19,14 +21,16 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-Kind = Literal["lookup", "factual", "multi_hop", "comparison", "off_topic"]
+Kind = Literal["lookup", "factual", "multi_hop", "comparison", "off_topic", "statute_id"]
 
 _PROVENANCE_RE = re.compile(r"^(derived:[a-z0-9_.:@-]+|human:[A-Za-z0-9_.-]+)$")
 
 
 class GoldPassage(BaseModel):
     source: str = Field(..., description="corpus-relative path, e.g. legal/legal_doc_ip_law.txt")
-    quotes: list[str] = Field(..., min_length=1, description="any one appearing in a chunk marks it relevant")
+    quotes: list[str] = Field(default_factory=list, description="any one appearing in a chunk marks it relevant")
+    # "quote": a chunk is relevant if it contains a quote; "document": any chunk of the source is.
+    match: Literal["quote", "document"] = "quote"
 
     @field_validator("quotes")
     @classmethod
@@ -35,6 +39,14 @@ class GoldPassage(BaseModel):
             if len(q.strip()) < 12:
                 raise ValueError(f"quote too short to be distinctive: {q!r}")
         return v
+
+    @model_validator(mode="after")
+    def _quotes_match_mode(self) -> GoldPassage:
+        if self.match == "quote" and not self.quotes:
+            raise ValueError("quote-matched passages need at least one quote")
+        if self.match == "document" and self.quotes:
+            raise ValueError("document-matched passages must not carry quotes")
+        return self
 
 
 class EvalItem(BaseModel):

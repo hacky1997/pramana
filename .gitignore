@@ -19,3 +19,7 @@ logs/
 .ruff_cache/
 .mypy_cache/
 *.egg-info/
+
+# external datasets (licence: download locally, never commit)
+/data/external/
+/evals/datasets/external/

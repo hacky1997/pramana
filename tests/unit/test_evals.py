@@ -206,3 +206,28 @@ def test_report_skips_invalid_runs(tmp_path, monkeypatch):
     (tmp_path / "b-INVALID.json").write_text(json.dumps(bad))
     monkeypatch.setattr(report, "RESULTS", tmp_path)
     assert [n for n, _ in report._runs()] == ["a.json"]
+
+
+def test_document_level_passages():
+    with pytest.raises(ValueError):
+        GoldPassage(source="ipc/Section_302.txt", match="document", quotes=["Whoever commits murder shall"])
+    with pytest.raises(ValueError):
+        GoldPassage(source="ipc/Section_302.txt")  # quote mode needs quotes
+    item = EvalItem(
+        id="iltur-lsi:1", query="the accused stabbed the victim", kind="statute_id", passage_match="all",
+        gold_passages=[GoldPassage(source="ipc/Section_302.txt", match="document"),
+                       GoldPassage(source="ipc/Section_34.txt", match="document")],
+        source="Exploration-Lab/IL-TUR:lsi/test", source_id="1",
+        annotation_provenance="human:iltur-lsi-court-citations",
+    )  # fmt: skip
+    ranked = [Ranked("ipc/Section_302.txt", "any chunk text"), Ranked("ipc/Section_323.txt", "x"),
+              Ranked("ipc/Section_34.txt", "y")]  # fmt: skip
+    s = retrieval_scores(item, ranked)
+    assert s["recall@1"] == 0.5 and s["recall@3"] == 1.0 and s["hit@1"] == 0.0 and s["hit@3"] == 1.0
+
+
+def test_iltur_statute_file_names():
+    from evals.external.iltur_lsi import statute_file
+
+    assert statute_file("Section 294(b)") == "ipc/Section_294_b.txt"
+    assert statute_file("Section 120B") == "ipc/Section_120B.txt"
