@@ -45,3 +45,17 @@ def test_chunking_strategies(strategy):
     assert len(chunks) >= 3
     assert all(isinstance(c, str) and c.strip() for c in chunks)
     assert all(len(c.split()) <= 450 for c in chunks)
+
+
+def test_structure_pass_never_rewrites_inline_references():
+    from legal_rag.ingest.chunking import preserve_legal_structure
+
+    text = (
+        "Charged under Section 420 of the IPC; Article 21 applies.\n"
+        "SECTION 2: Term\nThe term is one year.\n**Case Name:** A v. B"
+    )
+    out = preserve_legal_structure(text)
+    assert "under Section 420 of the IPC; Article 21 applies." in out  # inline refs untouched
+    assert "\n\nSECTION 2: Term\n" in out  # heading kept intact, paragraph break before it
+    assert "\n\n**Case Name:** A v. B" in out
+    assert out.replace("\n", "") == text.replace("\n", "")  # no characters added except newlines

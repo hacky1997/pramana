@@ -33,47 +33,25 @@ CHUNKING_STRATEGIES: list[str] = ["fixed", "recursive", "sentence", "semantic", 
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+_HEADING_RE = re.compile(
+    r"^(?=(?:(?:SECTION|Section|ARTICLE|Article|CHAPTER|Chapter|PART|Part|ORDER|Order|SCHEDULE|Schedule|CASE)\b"
+    r"|\*\*Case Name:\*\*)[^\n]{0,120}$)",
+    re.MULTILINE,
+)
+
+
 def preserve_legal_structure(text: str) -> str:
-    """
-    Inject separators around legal structural markers so chunkers preserve
-    statutes, sections, clauses, articles, and headings more cleanly.
+    """Put a paragraph break before structural headings so splitters cut there.
 
-    This dramatically improves retrieval precision for legal RAG systems.
+    Only lines that *start* with a heading word (SECTION 3: ..., CHAPTER IV,
+    CASE 2: ..., **Case Name:** ...) are affected, and the text itself is never
+    changed. Inline references ("under Section 420 of the IPC") are left alone -
+    splitting there would cut sentences in half.
     """
-
     if not text or not text.strip():
         return text
-
-    patterns = [
-        # Section / Article / Clause references
-        r"(Section\s+\d+[A-Za-z\-]*)",
-        r"(Article\s+\d+[A-Za-z\-]*)",
-        r"(Clause\s+\d+[A-Za-z\-]*)",
-        r"(Rule\s+\d+[A-Za-z\-]*)",
-        # Legal headings
-        r"(CHAPTER\s+[IVXLC]+)",
-        r"(PART\s+[IVXLC]+)",
-        r"(ORDER\s+[IVXLC]+)",
-        r"(SCHEDULE\s+[A-Z0-9]+)",
-        # Common numbered legal headings
-        r"(\d+\.\s+[A-Z][^\n]{0,80})",
-        r"(\d+\.\d+\s+[A-Z][^\n]{0,80})",
-    ]
-
-    processed = text
-
-    for pat in patterns:
-        processed = re.sub(
-            pat,
-            r"\n\n\1\n",
-            processed,
-            flags=re.IGNORECASE,
-        )
-
-    # Clean excessive newlines
-    processed = re.sub(r"\n{3,}", "\n\n", processed)
-
-    return processed.strip()
+    processed = _HEADING_RE.sub("\n", text)
+    return re.sub(r"\n{3,}", "\n\n", processed).strip()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
