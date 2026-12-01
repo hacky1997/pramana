@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agentic Legal RAG</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .chat-box { height: 60vh; overflow-y: auto; background: white; border-radius: 8px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .message { margin-bottom: 15px; }
+        .user-msg { color: #0d6efd; font-weight: bold; }
+        .agent-msg { color: #198754; font-weight: bold; }
+        .source-text { font-size: 0.85em; color: #6c757d; }
+        .loader { display: none; font-style: italic; color: #6c757d; }
+    </style>
+</head>
+<body>
+<div class="container mt-4">
+    <h2 class="text-center mb-4">⚖️ Agentic Legal RAG</h2>
+    
+    <div class="row">
+        <div class="col-md-3">
+            <div class="card p-3 mb-3">
+                <h5>⚙️ Settings</h5>
+                <hr>
+                <div class="mb-3">
+                    <label class="form-label">Prompt Template</label>
+                    <select id="template_name" class="form-select">
+                        <option value="default_qa">Default QA</option>
+                        <option value="chain_of_thought_legal">Chain of Thought</option>
+                        <option value="summarize_statute">Summarize Statute</option>
+                        <option value="compare_clauses">Compare Clauses</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Top K Chunks (<span id="k_val">5</span>)</label>
+                    <input type="range" class="form-range" id="top_k" min="1" max="10" value="5" oninput="document.getElementById('k_val').innerText = this.value">
+                </div>
+            </div>
+            <div id="status-badge" class="badge bg-success w-100 p-2 fs-6">Status: Ready</div>
+        </div>
+
+        <div class="col-md-9">
+            <div class="chat-box border mb-3" id="chat-history">
+                <div class="text-center text-muted mt-5">
+                    <p>Welcome! Ask a legal question to begin.</p>
+                </div>
+            </div>
+            
+            <div class="loader mb-2" id="loader">Agent is thinking, planning, and retrieving... 🧠</div>
+            
+            <div class="input-group">
+                <input type="text" id="query-input" class="form-control" placeholder="E.g., What are the newly introduced Farm Laws in India?" onkeypress="handleEnter(event)">
+                <button class="btn btn-primary" onclick="sendQuery()">Ask Agent</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

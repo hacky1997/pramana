@@ -1,0 +1,12 @@
+TITLE: Employment Law - Restrictive Covenants and Termination
+SECTION 1: At-Will Employment
+In many jurisdictions, employment is presumed to be "at-will." This means that either the employer or the employee can terminate the employment relationship at any time, for any legal reason, or for no reason at all, without incurring legal liability.
+
+SECTION 2: Wrongful Termination
+Despite the at-will presumption, wrongful termination occurs if an employee is fired for an illegal reason. Illegal reasons include discrimination based on protected characteristics (race, gender, religion), retaliation for whistleblowing, or exercising statutory rights (like taking family medical leave).
+
+SECTION 3: Non-Compete Agreements
+A non-compete clause is a restrictive covenant wherein an employee agrees not to enter into or start a similar profession or trade in competition against the employer. For courts to enforce non-competes, they must be reasonable in geographic scope, duration, and the type of work restricted. Overly broad non-competes are routinely struck down as contrary to public policy.
+
+SECTION 4: Worker Classification
+The distinction between an independent contractor and an employee is critical. Misclassification can lead to severe penalties for employers. Courts and labor boards determine classification based on the degree of control the employer exercises over the worker's schedule, method of work, and financial independence.

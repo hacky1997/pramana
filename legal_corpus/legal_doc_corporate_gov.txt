@@ -1,0 +1,12 @@
+TITLE: Corporate Governance - Fiduciary Duties and Liabilities
+SECTION 1: Corporate Personhood
+A corporation is recognized under the law as a separate legal entity, distinct from its shareholders, directors, and officers. This concept of corporate personhood grants the corporation the right to enter into contracts, sue, and be sued.
+
+SECTION 2: Fiduciary Duties
+Directors and officers of a corporation owe strict fiduciary duties to the corporation and its shareholders. The "Duty of Care" requires them to act with the competence and diligence that a reasonably prudent person would exercise in similar circumstances. The "Duty of Loyalty" requires them to act in the best interest of the corporation, strictly prohibiting self-dealing, conflicts of interest, and the usurpation of corporate opportunities.
+
+SECTION 3: Piercing the Corporate Veil
+While a corporation shields its owners from personal liability, courts may "pierce the corporate veil" to hold shareholders personally liable for the corporation's debts. This typically occurs in cases of fraud, severe undercapitalization, or when the corporation is merely an alter ego of the owners, blending personal and corporate assets.
+
+SECTION 4: Shareholder Derivative Suits
+If the directors fail to address a wrong committed against the corporation, shareholders may file a derivative lawsuit. In this action, the shareholder sues a third party (often an insider, like a CEO or director) on behalf of the corporation, and any damages recovered go to the corporation, not the individual shareholder.

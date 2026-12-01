@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.git/
+.DS_Store
+.env
+vector_db/
+results/
+server.log
+# secrets / local state
+API_KEYS.txt
+memory/*.db
+Qwen*/
+logs/
+*.log
+.pytest_cache/

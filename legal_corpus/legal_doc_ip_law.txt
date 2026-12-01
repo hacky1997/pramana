@@ -1,0 +1,12 @@
+TITLE: Intellectual Property - Patent Infringement and Trademarks
+SECTION 1: Patents
+A patent grants an inventor exclusive rights to the patented process, design, or invention for a certain period in exchange for a comprehensive disclosure of the invention. There are three primary types of patents: Utility patents (for new and useful processes, machines, or compositions of matter), Design patents (for new, original, and ornamental designs), and Plant patents.
+
+SECTION 2: Patent Infringement
+Patent infringement is the commission of a prohibited act with respect to a patented invention without permission from the patent holder. This includes making, using, selling, or offering to sell the patented item. Penalties for patent infringement can be severe, including injunctions to stop further infringement and monetary damages to compensate the patent holder for lost profits and reasonable royalties.
+
+SECTION 3: Trademarks and Dilution
+A trademark is a recognizable sign, design, or expression that identifies products or services of a particular source. Trademark dilution occurs when the unauthorized use of a famous mark diminishes the capacity of the mark to identify and distinguish goods or services, regardless of the presence or absence of likelihood of confusion, mistake, or deception. 
+
+SECTION 4: Fair Use
+In intellectual property law, Fair Use is a defense against a claim of infringement. It allows limited use of copyrighted material without acquiring permission from the rights holders. Examples of fair use include commentary, search engines, criticism, parody, news reporting, research, and scholarship.

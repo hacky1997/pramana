@@ -1,0 +1,202 @@
+# LEGAL ANNOTATION MASTER FILE: DOCUMENT 3 OF 10
+
+---
+
+**Case Name:** MV "Oceanic Pride" v. Port Authority of Gujarat
+**Case Type:** Maritime Law / Admiralty Jurisdiction (Vessel Arrest and Damages)
+**Date of filing:** 09-03-2024
+**Date of hearing/Date of verdict:** 14-01-2026
+
+**Relevant Provisions:** Admiralty (Jurisdiction and Settlement of Maritime Claims) Act, 2017; Sections 442 and 443 of the Merchant Shipping Act, 1958.
+
+**Case Details:**
+
+**a) Facts:**
+The MV "Oceanic Pride," a Panamanian-flagged bulk carrier, was berthed at a private terminal in Gujarat for the discharge of iron ore. During a severe squall on February 15, 2024, the vessel’s mooring lines snapped, causing it to drift and collide with a newly constructed loading jetty owned by the Port Authority. The collision resulted in structural damage to the jetty’s conveyor system, estimated at INR 22 Crores. The Port Authority immediately moved the High Court in its Admiralty Jurisdiction, seeking the arrest of the vessel to secure their claim for damages.
+
+The vessel owners argued that the "Oceanic Pride" was not at fault, as the mooring lines were provided by the terminal and were of inferior quality. They further invoked the defense of "Act of God" (Vis Major), claiming the squall surpassed all recorded weather patterns for that month. The Port Authority countered that the vessel’s Master failed to deploy the second anchor or initiate the engines despite receiving a high-wind warning from the Coast Guard two hours prior to the incident. While the vessel was under arrest, the crew’s provisions began to dwindle, leading to a secondary plea regarding the humanitarian rights of the seafarers.
+
+**b) Issues:**
+The primary issue is the determination of "Maritime Lien" and the conditions under which a vessel can be arrested under the Admiralty Act, 2017. The court must decide if the damage to the jetty constitutes a "maritime claim" that allows for the pre-judgment arrest of the ship. Secondly, the court must evaluate the defense of "inevitable accident." Does the failure of the Master to take preemptive measures (engines/anchors) negate the "Act of God" defense?
+
+A critical procedural issue involves the "Quantum of Security." The vessel owners sought the release of the ship by offering a P&I Club (Protection and Indemnity) Letter of Undertaking (LOU). The Port Authority insisted on a cash deposit or a bank guarantee from a local Indian bank. Lastly, the court must address whether the Port Authority can be held liable for "Wrongful Arrest" and the resulting daily charter losses if the vessel is eventually found not liable for the collision.
+
+**c) Relevant Citations:**
+
+1. *M.V. Elisabeth v. Harwan Investment and Trading Pvt. Ltd. (1993)* - The seminal judgment establishing the expansive power of Indian High Courts in maritime matters.
+2. *Chrisomar v. MJB (2018)* - Clarified the distinction between maritime liens and maritime claims under the 2017 Act.
+3. *The 'Volute' (1922)* - A classic admiralty precedent on contributory negligence in maritime collisions.
+
+**d) IPC sections/Acts mainly attained to:**
+
+1. **Admiralty Act, 2017 (Sec 4):** List of maritime claims (Damage caused by a vessel).
+2. **Admiralty Act, 2017 (Sec 5):** Power to arrest a vessel in rem.
+3. **Merchant Shipping Act, 1958:** Regarding the safety of navigation and master's duties.
+
+**e) Full case summary:**
+The High Court, exercising its Admiralty jurisdiction, upheld the arrest but focused on the negligence aspect. The court reviewed the Vessel Traffic Management System (VTMS) logs, which confirmed that the Coast Guard had issued three distinct warnings regarding the incoming squall. The court held that the Master’s failure to keep the engines on 'standby' mode despite these warnings constituted a lack of "good seamanship." The defense of "Act of God" was rejected, as the weather event, though severe, was forecasted and preventable through standard maritime precautions.
+
+Regarding the security for release, the court made a significant observation: while LOU (Letter of Undertaking) from international P&I Clubs are standard globally, the Port Authority as a statutory body is entitled to more liquid security. The court ordered the release of the vessel upon the submission of a 50% Bank Guarantee from a scheduled Indian bank and a 50% P&I Club LOU.
+
+The court also addressed the crew's welfare, ordering the Port Authority to facilitate the supply of provisions and fuel for the auxiliary engines to maintain habitable conditions on board, with costs added to the final claim. The vessel was released after twelve days of detention. The final verdict held the vessel 80% liable for the damage, with 20% attributed to the Port Authority for providing aging mooring bollards at the jetty.
+
+---
+
+**Case Name:** Maya Kulkarni v. Tech-Giant Solutions India
+**Case Type:** Employment Law (Wrongful Termination & POSH Act)
+**Date of filing:** 05-05-2023
+**Date of hearing/Date of verdict:** 20-11-2025
+
+**Relevant Provisions:** Sections 4, 9, and 13 of the Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013; Section 2(oo) of the Industrial Disputes Act, 1947.
+
+**Case Details:**
+
+**a) Facts:**
+Maya Kulkarni, a Senior Project Manager at Tech-Giant Solutions, filed a formal complaint of sexual harassment against her supervisor, the Vice President of Operations. Within three weeks of filing the complaint to the Internal Committee (IC), Maya’s employment was terminated. The company cited "poor performance" and "restructuring of the department" as the reasons for her discharge. Maya alleged that the termination was a direct act of victimization and retaliation for her complaint.
+
+The IC, during its investigation, found "insufficient evidence" to prove the harassment charges, primarily because the incidents occurred in private without witnesses. Following the IC’s "clean chit" to the VP, the company used the report to justify that Maya had filed a "malicious complaint" and thus her termination was valid under the company’s code of conduct. Maya challenged her termination in the Labour Court, seeking reinstatement and an independent inquiry, claiming the IC was biased as it consisted of subordinates of the accused VP.
+
+**b) Issues:**
+The primary issue is the validity of the termination: Does the dismissal of an employee immediately after a POSH complaint constitute "victimization" even if the harassment remains unproven? The court must examine the "timing" of the termination as a factor of *mala fide* intent. Secondly, the court must scrutinize the composition of the Internal Committee. Does the presence of subordinates of the accused on the panel violate the principles of natural justice and the POSH Act’s requirement for an "independent" inquiry?
+
+Thirdly, the court must decide if the company’s counter-claim of "malicious complaint" stands. Under Section 14 of the POSH Act, can a complainant be punished merely because they failed to provide enough evidence, or is a higher threshold of "proven intent to deceive" required? Lastly, the court must determine if Maya, as a "manager," falls under the definition of a "workman" under the Industrial Disputes Act to seek reinstatement.
+
+**c) Relevant Citations:**
+
+1. *Aureliano Fernandes v. State of Goa (2023)* - Supreme Court's directive on the stringent implementation of the POSH Act and the need for fair inquiries.
+2. *Punjab National Bank v. Internal Complaints Committee (2019)* - Regarding the power of the court to set aside biased IC reports.
+3. *Deepali Gundu Surwase v. Kranti Junior Adhyapak (2013)* - The leading case on the grant of back wages in cases of wrongful termination.
+
+**d) IPC sections/Acts mainly attained to:**
+
+1. **POSH Act, 2013 (Sec 12):** Action during the pendency of inquiry (transfer/leave).
+2. **POSH Act, 2013 (Sec 18):** Right to appeal against the IC recommendations.
+3. **Industrial Disputes Act (Sec 25F):** Conditions precedent to retrenchment of workmen.
+
+**e) Full case summary:**
+The Court found in favor of Maya Kulkarni. It took a very dim view of the "performance-based" termination happening exactly 21 days after the harassment complaint. The Court noted that Maya had received "Exceeds Expectations" ratings for three consecutive years prior to the complaint. The sudden "restructuring" was deemed a sham designed to punish the complainant.
+
+Critically, the Court set aside the IC report. It held that an Internal Committee where the members are administratively subordinate to the accused lacks the "institutional independence" required for a fair trial. The Court emphasized that "absence of evidence" is not equivalent to a "false complaint." To punish a woman for a "malicious complaint," the employer must prove she knew the allegations were false at the time of filing-a burden the company failed to meet.
+
+The Court ruled that even though Maya was a manager, the nature of her termination was so predatory that it violated her Fundamental Rights under Article 21. The termination was quashed. The company was ordered to reinstate Maya with full back wages (INR 85 Lakhs) and pay an additional INR 10 Lakhs as compensation for mental agony. The Court also directed the company to reconstitute its IC with an external member from an NGO specialized in POSH matters.
+
+---
+
+**Case Name:** Income Tax Officer v. Crypto-Asset Management LLP
+**Case Type:** Taxation (Cryptocurrency and Capital Gains)
+**Date of filing:** 11-10-2023
+**Date of hearing/Date of verdict:** 05-02-2025
+
+**Relevant Provisions:** Section 2(47A), Section 115BBH, and Section 194S of the Income Tax Act, 1961 (Post-2022 Amendments).
+
+**Case Details:**
+
+**a) Facts:**
+The assessee, Crypto-Asset Management LLP, is an investment firm that specializes in high-frequency trading of Virtual Digital Assets (VDAs). During the Assessment Year 2023-24, the firm reported a gross profit of INR 12 Crores from Bitcoin and Ethereum trades. However, they also incurred a loss of INR 14 Crores from the "crash" of a specific altcoin named "Luna-X." The firm attempted to "set off" the losses from Luna-X against the profits from Bitcoin, declaring a net loss of INR 2 Crores and thus paying zero tax.
+
+The Income Tax Department issued a show-cause notice, arguing that under the new Section 115BBH (introduced in the 2022 Finance Act), losses from one VDA cannot be set off against income from another VDA. Furthermore, the department alleged that the firm failed to deduct 1% TDS (Tax Deducted at Source) under Section 194S for over 5,000 "crypto-to-crypto" swap transactions, claiming that swaps are also "transfers" of VDAs. The LLP challenged this, arguing that "crypto-to-crypto" swaps do not involve fiat currency and therefore shouldn't be subject to TDS.
+
+**b) Issues:**
+The primary issue is the interpretation of Section 115BBH: Does the phrase "loss from transfer of the virtual digital asset" mean that each individual coin is a separate silo, or can all VDAs be treated as a single "class of assets" for the purpose of setting off losses?
+
+Secondly, the court must decide the scope of Section 194S. In a barter-like swap (e.g., Bitcoin for Ethereum), who is the "payer" responsible for deducting the 1% TDS? The LLP argues that since no "money" changed hands, the TDS provision is impossible to fulfill. Thirdly, the court must determine if "Non-Fungible Tokens" (NFTs) used as promotional vouchers by the firm also fall under the 30% tax bracket, or if they qualify as "discount coupons" exempt from the VDA definition.
+
+**c) Relevant Citations:**
+
+1. *Commissioner of Income Tax v. J.H. Gotla (1985)* - Regarding the equitable interpretation of "set off" provisions in tax law.
+2. *A.P. High Court in K.P. Varghese v. ITO (1981)* - Cited for the principle that tax statutes must be interpreted in a way that avoids absurdity.
+
+**d) IPC sections/Acts mainly attained to:**
+
+1. **Income Tax Act (Sec 115BBH):** 30% tax on VDA income; no set-off allowed.
+2. **Income Tax Act (Sec 194S):** Payment on transfer of VDA (TDS provisions).
+3. **Finance Act, 2022:** The source of the VDA tax framework.
+
+**e) Full case summary:**
+The Income Tax Appellate Tribunal (ITAT) ruled in favor of the Revenue Department. The Tribunal held that the language of Section 115BBH is "unambiguous and restrictive." Unlike "Capital Gains" from stocks (where short-term losses can offset short-term gains), the legislature intentionally created a "no-set-off" rule for VDAs to discourage speculative volatility. Each "transfer" of a VDA that results in a loss is a "dead-end" for tax purposes-it cannot be used to reduce the tax liability of a profitable transfer of a different VDA.
+
+On the issue of "crypto-to-crypto" swaps, the Tribunal clarified that the 1% TDS under Section 194S applies to "consideration" in any form, whether in cash or in kind. In a swap, both parties are simultaneously "buyers" and "sellers" of different VDAs; therefore, both are required to ensure that the tax is deducted and paid. The Tribunal noted that if the consideration is in kind, the person responsible for paying must ensure the tax has been paid before releasing the VDA.
+
+The LLP was ordered to pay the 30% tax on the INR 12 Crores profit (amounting to INR 3.6 Crores) without any deduction for the Luna-X losses. Additionally, heavy penalties were levied for the non-deduction of TDS. This case became the benchmark for the strict "Silo-based" taxation of digital assets in India.
+
+---
+
+**Case Name:** Aryan Malhotra v. State of Delhi & Anr.
+**Case Type:** Criminal / Cyber Law (Deepfakes and Criminal Defamation)
+**Date of filing:** 12-12-2024
+**Date of hearing/Date of verdict:** 18-09-2025
+
+**Relevant Provisions:** Section 499/500 of the IPC; Section 66E and 67A of the IT Act, 2000.
+
+**Case Details:**
+
+**a) Facts:**
+Aryan Malhotra, a popular social media influencer, was the victim of a "Deepfake" attack. An anonymous user on an encrypted forum created and circulated a highly realistic AI-generated video showing Aryan purportedly consuming banned substances and making derogatory remarks about a specific religious community. The video went viral within hours, leading to Aryan losing several brand endorsements and receiving thousands of death threats.
+
+The Delhi Police Cyber Cell traced the upload to a "VPN-shielded" IP address, which they eventually linked to a rival influencer, Sameer Khan. Sameer argued that he didn't "create" the video but merely "shared" it as a meme, and that the video was a form of "satire." He further argued that under current Indian law, "Deepfakes" are not specifically defined, and therefore he cannot be prosecuted for a non-existent crime. Aryan filed for criminal defamation and a violation of his privacy rights, seeking the immediate removal of the video from all platforms.
+
+**b) Issues:**
+The primary issue is whether the creation and dissemination of AI-generated "Deepfakes" can be prosecuted under existing IPC sections for Defamation (499) and the IT Act for Cyber-pornography (67A) or Privacy violation (66E). Does the lack of a specific "Deepfake Law" create a legal vacuum?
+
+Secondly, the court must address the "Liability of the Sharer." Is a person who forwards a deepfake video as "satire" equally liable as the creator? Thirdly, a significant issue of "Digital Personhood" arises: Does an individual have the right to control their "Digital Likeness" and prevent AI-simulated versions of themselves from being used without consent?
+
+**c) Relevant Citations:**
+
+1. *Subramanian Swamy v. Union of India (2016)* - Upheld the constitutional validity of criminal defamation.
+2. *Justice K.S. Puttaswamy v. Union of India (2017)* - Establishing the right to control one's image as a part of the Right to Privacy.
+3. *SMC Pneumatics (India) Pvt. Ltd. v. Jogesh Kwatra (2014)* - India's first case on cyber defamation.
+
+**d) IPC sections/Acts mainly attained to:**
+
+1. **IPC Section 469:** Forgery for purpose of harming reputation.
+2. **IPC Section 500:** Punishment for defamation.
+3. **IT Act, 2000 (Sec 66D):** Punishment for cheating by personation using computer resource.
+4. **IT Act, 2000 (Sec 66E):** Violation of privacy.
+
+**e) Full case summary:**
+The Metropolitan Magistrate’s Court rejected the "satire" defense. The Court observed that "satire" requires an element of obvious exaggeration that a reasonable person would recognize as non-factual. The video in question was a "Deepfake" designed specifically to deceive the viewer into believing it was real.
+
+The Court held that even in the absence of a specific "Deepfake Act," the existing provisions of the IPC and IT Act are "technology-neutral." Creating a fake video of someone is a form of "Forgery" (Section 469) and "Cheating by Personation" (Section 66D IT Act). The Court further ruled that sharing such content, with the knowledge that it is likely to cause harm, makes the "sharer" an abettor of the crime.
+
+Aryan's "Right to Publicity" and "Right to Digital Integrity" were recognized as extensions of Article 21. The Court ordered Sameer Khan to pay interim damages of INR 25 Lakhs and directed the social media platforms to use their "automated hashing tools" to ensure the video is never re-uploaded. This case served as a warning to the "AI-creator" community about the legal consequences of non-consensual synthetic media.
+
+---
+
+**Case Name:** Re: Green-Line Metro Project (Public Interest Litigation)
+**Case Type:** Constitutional / Administrative Law (Eminent Domain and Fair Compensation)
+**Date of filing:** 14-01-2024
+**Date of hearing/Date of verdict:** 30-10-2025
+
+**Relevant Provisions:** Right to Fair Compensation and Transparency in Land Acquisition, Rehabilitation and Resettlement Act (LARR), 2013; Article 300A of the Constitution of India.
+
+**Case Details:**
+
+**a) Facts:**
+The State Government initiated the "Green-Line Metro Project," which required the acquisition of 200 acres of semi-urban land. The government issued a notification under the LARR Act but invoked the "Urgency Clause" (Section 40), which allowed them to bypass the Social Impact Assessment (SIA) and the public hearing process. The affected landowners, mostly small-scale vegetable farmers, challenged the notification.
+
+They argued that a Metro project, while beneficial, does not constitute an "emergency" (like a flood or national defense) that justifies stripping them of their right to be heard. Furthermore, the government calculated the compensation based on "Circle Rates" from 2018, whereas the current market value had tripled due to the project's announcement. The farmers claimed that the lack of a "Rehabilitation and Resettlement" (R&R) plan would leave them homeless and without a livelihood.
+
+**b) Issues:**
+The primary issue is the "Scope of Urgency" under Section 40 of the LARR Act. Does "public purpose" automatically translate to "urgency," or must the State prove that a delay of even a few months would cause irreparable public harm?
+
+Secondly, the court must address the "Calculation of Market Value." Should compensation be based on the date of the preliminary notification or the date of the actual possession? Thirdly, is the "Social Impact Assessment" a mandatory prerequisite that, if skipped, vitiates the entire acquisition process? Lastly, the court must decide if the "Right to Property" (under Article 300A) includes the right to "Life-for-Life" rehabilitation for marginalized communities.
+
+**c) Relevant Citations:**
+
+1. *Indore Development Authority v. Manoharlal (2020)* - The landmark 5-judge bench judgment on the interpretation of Section 24 regarding the lapse of land acquisition.
+2. *Raja Ram v. State of Haryana (2012)* - Regarding the misuse of "Urgency Provisions" by the State.
+3. *K.T. Plantation Pvt. Ltd. v. State of Karnataka (2011)* - Clarified the scope of Article 300A.
+
+**d) IPC sections/Acts mainly attained to:**
+
+1. **LARR Act, 2013 (Sec 4-9):** Social Impact Assessment procedures.
+2. **LARR Act, 2013 (Sec 26-30):** Determination of market value and compensation.
+3. **LARR Act, 2013 (Sec 40):** Special powers in case of urgency.
+
+**e) Full case summary:**
+The High Court quashed the "Urgency" notification. It held that the construction of a Metro line, while a commendable public infrastructure goal, does not meet the "sudden or unforeseen" criteria required to bypass the Social Impact Assessment (SIA). The SIA is a "humanizing" provision of the 2013 Act intended to prevent the displacement of the poor without a safety net.
+
+The Court ordered the State to conduct a fresh SIA within six months. Regarding compensation, the Court ruled that using 2018 circle rates for a 2024 acquisition was "expropriatory" and violated Article 300A. The government was directed to update the market rates to the current year and provide a 100% "Solatium" (additional compensation for the involuntary nature of the acquisition).
+
+Furthermore, the Court mandated that for every farmer losing their primary source of income, the State must provide either a government job for one family member or a monthly "subsistence allowance" for 20 years. The judgment emphasized that "Development" cannot be built on the "debris of the fundamental rights of the marginalized." The project was allowed to proceed only after the R&R plan was fully funded and approved by the court.
+

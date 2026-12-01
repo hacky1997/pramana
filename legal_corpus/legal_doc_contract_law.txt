@@ -1,0 +1,12 @@
+TITLE: Contract Law - Frustration of Purpose and Force Majeure
+SECTION 1: Overview
+A contract is a legally binding agreement between two or more parties. However, certain unforeseen circumstances can render the performance of a contract impossible or fundamentally different from what was originally intended. Two primary legal doctrines address these situations: Frustration of Purpose and Force Majeure.
+
+SECTION 2: Frustration of Purpose
+Frustration of purpose occurs when an unforeseen event undermines a party's principal purpose for entering into a contract, such that the performance of the contract becomes radically different from what was agreed upon. For this doctrine to apply, the frustrated purpose must have been a basic assumption of both parties when the contract was made. If proven, it discharges the parties from their future obligations.
+
+SECTION 3: Force Majeure
+Force Majeure clauses are contractual provisions that excuse a party from fulfilling their obligations when an extraordinary event or circumstance beyond their control occurs. Common examples include natural disasters ("Acts of God"), war, strikes, or pandemics. Unlike frustration of purpose, which is a common law doctrine, Force Majeure relies strictly on the specific language written into the contract.
+
+SECTION 4: Breach and Remedies
+If a party fails to perform their obligations without a valid excuse (such as Force Majeure or frustration), they commit a breach of contract. Remedies for a breach may include compensatory damages (to cover direct losses), consequential damages (for indirect but foreseeable losses), or specific performance (a court order compelling the breaching party to fulfill their obligations).

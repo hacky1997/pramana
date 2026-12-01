@@ -1,0 +1,12 @@
+TITLE: Data Privacy - Statutory Compliance and Consumer Rights
+SECTION 1: Personally Identifiable Information (PII)
+Under modern data privacy frameworks (such as the GDPR in Europe or the CCPA in California), Personally Identifiable Information (PII) refers to any data that could potentially identify a specific individual. This includes direct identifiers (like passport information) and quasi-identifiers that can be combined with other data to successfully identify an individual.
+
+SECTION 2: Consumer Rights
+Data privacy laws grant several rights to consumers regarding their data. The "Right to be Forgotten" (or Right to Erasure) allows individuals to request the deletion of their personal data. The "Right to Access" allows consumers to request disclosure of the categories and specific pieces of personal information a business has collected about them.
+
+SECTION 3: Data Breach Notification
+Statutory regulations require entities to notify individuals and relevant regulatory bodies when a data breach occurs that compromises PII. Failure to notify within the statutory timeframe (often 72 hours under GDPR) can result in massive punitive fines.
+
+SECTION 4: Statutory Damages
+In cases of negligent data handling, consumers may be entitled to statutory damages. These are predetermined damages stipulated by law, allowing plaintiffs to recover a specific amount per violation without having to prove actual financial harm, which is often difficult to quantify in privacy breaches.
