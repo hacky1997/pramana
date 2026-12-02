@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "timestamp": "2026-12-02T06:21:25+00:00",
+    "git_sha": "8ca38dd94ca0404385b5fc8f97aa54af5538bb51",
+    "mode": "prior",
+    "dataset": "evals/datasets/external/iltur_lsi_test.jsonl",
+    "dataset_sha256": "b7afa481c2394e09417b5809407af5cfbe7fbf21d2a1f53376e89555e1bdb571",
+    "n_items": 300,
+    "ranking": [
+      "Section 34",
+      "Section 302",
+      "Section 506",
+      "Section 323",
+      "Section 307",
+      "Section 147",
+      "Section 148",
+      "Section 120B",
+      "Section 420",
+      "Section 498A"
+    ]
+  },
+  "summary": {
+    "overall": {
+      "n": 300,
+      "rr": 0.0263,
+      "hit@1": 0.0,
+      "hit@3": 0.0367,
+      "hit@5": 0.0567,
+      "hit@10": 0.1033,
+      "recall@1": 0.0751,
+      "recall@3": 0.205,
+      "recall@5": 0.2864,
+      "recall@10": 0.4016
+    },
+    "by_kind": {
+      "statute_id": {
+        "n": 300,
+        "rr": 0.0263,
+        "hit@1": 0.0,
+        "hit@3": 0.0367,
+        "hit@5": 0.0567,
+        "hit@10": 0.1033,
+        "recall@1": 0.0751,
+        "recall@3": 0.205,
+        "recall@5": 0.2864,
+        "recall@10": 0.4016
+      }
+    },
+    "classification": {
+      "n_predicted": 5,
+      "micro_precision": 0.2213,
+      "micro_recall": 0.2902,
+      "micro_f1": 0.2511,
+      "macro_f1": 0.0184,
+      "n_labels": 98.0
+    }
+  }
+}
