@@ -290,3 +290,16 @@ def test_run_full_scores_statute_items_from_citations():
     assert seen == [STATUTE_QUESTION.format(facts=item.query)]
     assert row["cited_sections"] == ["Section 302"] and row["mentioned_sections"] == ["Section 302"]  # 313 ∉ labels
     assert row["cited_precision"] == 1.0 and row["cited_recall"] == 0.5
+
+
+def test_report_statute_table_with_prior():
+    from evals import report
+
+    c = {"micro_f1": 0.4, "macro_f1": 0.2, "micro_precision": 0.5, "micro_recall": 0.3}
+    run = {"meta": {"dataset": "x/iltur.jsonl", "settings": {"llm_provider": "cerebras", "llm_model": "q"}},
+           "summary": {"overall": {"n": 3, "answered": 0.5, "llm_calls": 9.0, "tokens": 38000.0},
+                       "classification": {"cited": c, "mentioned": c}}}  # fmt: skip
+    prior = {"meta": {"n_items": 3}, "summary": {"classification": {**c, "n_predicted": 5}}}
+    text = "\n".join(report._statute_table([("r1.json", run)], prior))
+    assert "| `r1` | 3 | cerebras: q | 0.40 | 0.20 | 50% | 30% | 0.40 | 50% | 9.0 / 38k |" in text
+    assert "the 5 most-cited sections" in text

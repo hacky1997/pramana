@@ -59,7 +59,7 @@ def build(n: int) -> list[EvalItem]:
 
     test = _read("test")
     names: list[str] = json.loads(test.schema.metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
-    if names != statutes.column("id").to_pylist():
+    if names != statutes.column("id").to_pylist():  # also guarantees label order = statute order
         raise SystemExit("IL-TUR label names no longer match the statute list - check the dataset version")
 
     if IDS.exists():  # reproduce the committed sample
@@ -100,16 +100,29 @@ def prior_baseline() -> Path:
     from collections import Counter
     from datetime import UTC, datetime
 
-    from evals.metrics import KS, Ranked, retrieval_scores
-    from evals.run import RESULTS_DIR, _git, _sha256, _summarise
+    from evals.metrics import KS, Ranked, multilabel_f1, retrieval_scores
+    from evals.run import RESULTS_DIR, _git, _sha256, _summarise, section_of
     from evals.schema import load_dataset
 
     train = _read("train")
     names = json.loads(train.schema.metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
     freq = Counter(j for labels in train.column("labels").to_pylist() for j in labels)
     ranking = [Ranked(statute_file(names[j]), "") for j, _ in freq.most_common(max(KS))]
-    rows = [{"id": i.id, "kind": i.kind, **retrieval_scores(i, ranking)} for i in load_dataset(DATASET)]
+    items = load_dataset(DATASET)
+    rows = [{"id": i.id, "kind": i.kind, **retrieval_scores(i, ranking)} for i in items]
     keys = ["rr"] + [f"hit@{k}" for k in KS] + [f"recall@{k}" for k in KS]
+
+    # As a classifier: predict the N most-cited sections for every case, N chosen on train only.
+    # Labels in the form the eval runner scores ("Section 294(b)" -> "Section 294 b").
+    lab = [section_of(statute_file(n)) for n in names]
+    train_gold = [{lab[j] for j in labels} for labels in train.column("labels").to_pylist()]
+    top = [lab[j] for j, _ in freq.most_common(20)]
+    best_n = max(range(1, 21), key=lambda n: multilabel_f1(train_gold, [set(top[:n])] * len(train_gold))["micro_f1"])
+    test_gold = [{section_of(p.source) for p in i.gold_passages} for i in items]
+    classification = {
+        "n_predicted": best_n,
+        **{k: round(v, 4) for k, v in multilabel_f1(test_gold, [set(top[:best_n])] * len(items)).items()},
+    }
     meta = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_sha": _git("rev-parse", "HEAD"),
@@ -120,7 +133,8 @@ def prior_baseline() -> Path:
         "ranking": [names[j] for j, _ in freq.most_common(max(KS))],
     }
     out = RESULTS_DIR / f"prior-iltur-lsi-{datetime.now(UTC):%Y%m%d-%H%M%S}-{meta['git_sha'][:7]}.json"
-    out.write_text(json.dumps({"meta": meta, "summary": _summarise(rows, keys)}, indent=2) + "\n", encoding="utf-8")
+    summary = {**_summarise(rows, keys), "classification": classification}
+    out.write_text(json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n", encoding="utf-8")
     return out
 
 

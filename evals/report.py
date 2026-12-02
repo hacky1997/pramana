@@ -67,11 +67,49 @@ def _sweep_table(name: str, r: dict[str, Any], prior: dict[str, Any] | None, top
     return [*lines, ""]
 
 
+def _llm(s: dict[str, Any]) -> str:
+    if s.get("llm_model"):
+        return f"{s.get('llm_provider')}: {s['llm_model']}"
+    return str(s.get("groq_model") if s.get("llm_provider") == "groq" else s.get("llm_provider"))
+
+
+def _statute_table(runs: list[tuple[str, dict[str, Any]]], prior: dict[str, Any] | None) -> list[str]:
+    m = runs[0][1]["meta"]
+    lines = [
+        f"**Statute identification: `{Path(m['dataset']).name}`** (IL-TUR LSI; the system reads the case "
+        "facts and names the IPC sections; gold = sections the court cited. Scored on the sections the "
+        "answer cites as [n]; IL-TUR's own split and metric setup differ, so not comparable with the paper)",
+        "",
+        "| run | items | LLM | micro-F1 | macro-F1 | precision | recall | micro-F1 (named in text) "
+        "| answered | LLM calls / tokens (mean) | p50 / p95 latency |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for name, r in runs:
+        o, c = r["summary"]["overall"], r["summary"]["classification"]
+        lines.append(
+            f"| `{name[:-5]}` | {o['n']} | {_llm(r['meta']['settings'])} | {c['cited']['micro_f1']:.2f} | "
+            f"{c['cited']['macro_f1']:.2f} | {_fmt(c['cited']['micro_precision'])} | "
+            f"{_fmt(c['cited']['micro_recall'])} | {c['mentioned']['micro_f1']:.2f} | {_fmt(o.get('answered'))} | "
+            f"{o.get('llm_calls', 0):.1f} / {o.get('tokens', 0) / 1000:.0f}k | "
+            f"{o.get('latency_p50_s', 0):.1f}s / {o.get('latency_p95_s', 0):.1f}s |"
+        )
+    if prior and "classification" in prior["summary"]:
+        c = prior["summary"]["classification"]
+        lines.append(
+            f"| *the {c['n_predicted']} most-cited sections for every case (N chosen on train), no LLM* | "
+            f"{prior['meta']['n_items']} | – | {c['micro_f1']:.2f} | {c['macro_f1']:.2f} | "
+            f"{_fmt(c['micro_precision'])} | {_fmt(c['micro_recall'])} | | | | |"
+        )
+    return [*lines, ""]
+
+
 def build() -> str:
     lines: list[str] = []
     runs = _runs()
     retr = [(n, r) for n, r in runs if r["meta"]["mode"] == "retrieval"]
-    full = [(n, r) for n, r in runs if r["meta"]["mode"] == "full"]
+    full = [(n, r) for n, r in runs if r["meta"]["mode"] == "full" and "classification" not in r["summary"]]
+    statute = [(n, r) for n, r in runs if r["meta"]["mode"] == "full" and "classification" in r["summary"]]
+    priors = {r["meta"]["dataset_sha256"]: r for _, r in runs if r["meta"]["mode"] == "prior"}
 
     if retr:
         lines += [
@@ -99,11 +137,7 @@ def build() -> str:
         ]
         for name, r in full:
             s, o = r["meta"]["settings"], r["summary"]["overall"]
-            llm = s.get("llm_model") or (
-                s.get("groq_model") if s.get("llm_provider") == "groq" else s.get("llm_provider")
-            )
-            if s.get("llm_model"):
-                llm = f"{s.get('llm_provider')}: {llm}"
+            llm = _llm(s)
             hit = o.get("evidence_hit", o.get("context_hit"))  # older runs used "context_hit"
             lines.append(
                 f"| `{name[:-5]}` | {o.get('n', '?')} | {s['embedding_model'].split('/')[-1]} | {llm} | "
@@ -112,8 +146,12 @@ def build() -> str:
                 f"{o.get('latency_p50_s', 0):.1f}s / {o.get('latency_p95_s', 0):.1f}s |"
             )
         lines.append("")
+    by_dataset: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for n, r in statute:
+        by_dataset.setdefault(r["meta"]["dataset_sha256"], []).append((n, r))
+    for sha, group in by_dataset.items():
+        lines += _statute_table(group, priors.get(sha))
     sweeps = [(n, r) for n, r in runs if r["meta"]["mode"] == "sweep"]
-    priors = {r["meta"]["dataset_sha256"]: r for _, r in runs if r["meta"]["mode"] == "prior"}
     for name, r in sweeps:
         lines += _sweep_table(name, r, priors.get(r["meta"]["dataset_sha256"]))
     if not lines:
