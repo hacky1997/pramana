@@ -93,3 +93,50 @@ def percentile(values: Sequence[float], q: float) -> float:
 
 def mean(values: Sequence[float]) -> float:
     return float(sum(values) / len(values)) if values else 0.0
+
+
+# ── Statute identification (set prediction) ───────────────────────────────
+# "Section 302", "Sections 302, 34 and 149", "s. 120-B", "Ss. 147/148" -> {"Section 302", ...}
+_SECTIONS_RE = re.compile(
+    r"(?i:\bsections?|\bss?\.)\s*"
+    r"((?:\d+(?:-?[A-Z]{1,2})?(?![A-Za-z\d])[\s,/&]*(?:and|or|r/w|read with)?\s*)+)"
+)
+_NUM_RE = re.compile(r"(\d+)(?:-?([A-Z]{1,2}))?(?![A-Za-z\d])")
+
+
+def mentioned_sections(text: str) -> set[str]:
+    """Section ids named in free text, normalised to "Section <n><suffix>"."""
+    out: set[str] = set()
+    for group in _SECTIONS_RE.findall(text):
+        out.update(f"Section {n}{suffix}" for n, suffix in _NUM_RE.findall(group))
+    return out
+
+
+def set_prf(gold: set[str], pred: set[str]) -> dict[str, float]:
+    """Precision, recall, F1 of one predicted label set (empty prediction: all 0)."""
+    tp = len(gold & pred)
+    p = tp / len(pred) if pred else 0.0
+    r = tp / len(gold) if gold else 0.0
+    return {"precision": p, "recall": r, "f1": 2 * p * r / (p + r) if p + r else 0.0}
+
+
+def multilabel_f1(gold: Sequence[set[str]], pred: Sequence[set[str]]) -> dict[str, float]:
+    """Micro and macro F1 over a dataset. Macro averages over every label that occurs in gold or
+    predictions (a label never seen in either has no defined F1 and is left out)."""
+    labels = set().union(*gold, *pred) if gold else set()
+    tp = sum(len(g & p) for g, p in zip(gold, pred, strict=True))
+    fp = sum(len(p - g) for g, p in zip(gold, pred, strict=True))
+    fn = sum(len(g - p) for g, p in zip(gold, pred, strict=True))
+    per_label = []
+    for lab in labels:
+        ltp = sum(1 for g, p in zip(gold, pred, strict=True) if lab in g and lab in p)
+        lfp = sum(1 for g, p in zip(gold, pred, strict=True) if lab not in g and lab in p)
+        lfn = sum(1 for g, p in zip(gold, pred, strict=True) if lab in g and lab not in p)
+        per_label.append(2 * ltp / (2 * ltp + lfp + lfn))
+    return {
+        "micro_precision": tp / (tp + fp) if tp + fp else 0.0,
+        "micro_recall": tp / (tp + fn) if tp + fn else 0.0,
+        "micro_f1": 2 * tp / (2 * tp + fp + fn) if tp + fp + fn else 0.0,
+        "macro_f1": mean(per_label),
+        "n_labels": float(len(labels)),
+    }

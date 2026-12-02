@@ -249,3 +249,44 @@ def test_sweep_table_marks_default_and_prior():
     lines = _sweep_table("sweep-x-1.json", sweep, prior, top=1)
     rows = [ln for ln in lines if ln.startswith("| ") and "chunk size" not in ln]
     assert rows[0].startswith("| 128 ") and "← default" in rows[1] and "most-cited" in rows[2]
+
+
+def test_mentioned_sections_parses_lists_and_suffixes():
+    from evals.metrics import mentioned_sections
+
+    assert mentioned_sections("Sections 302, 34 and 149 of the IPC [1]") == {"Section 302", "Section 34", "Section 149"}
+    assert mentioned_sections("s. 120-B and Section 498A") == {"Section 120B", "Section 498A"}
+    assert mentioned_sections("Ss. 147/148; sections 323 r/w 34") == {f"Section {n}" for n in (147, 148, 323, 34)}
+    assert mentioned_sections("the section says nothing about 2021") == set()
+
+
+def test_multilabel_f1_micro_and_macro():
+    from evals.metrics import multilabel_f1, set_prf
+
+    assert set_prf({"a", "b"}, {"a", "c"}) == {"precision": 0.5, "recall": 0.5, "f1": 0.5}
+    assert set_prf({"a"}, set())["f1"] == 0.0
+    m = multilabel_f1([{"a", "b"}, {"a"}], [{"a"}, {"a", "c"}])
+    assert m["micro_precision"] == 2 / 3 and m["micro_recall"] == 2 / 3
+    # per label: a = 1.0, b = 0 (missed), c = 0 (spurious)
+    assert m["macro_f1"] == pytest.approx(1 / 3) and m["n_labels"] == 3
+
+
+def test_run_full_scores_statute_items_from_citations():
+    from evals.run import STATUTE_QUESTION, run_full
+
+    item = EvalItem(id="s1", query="the accused stabbed the victim", kind="statute_id",
+                    gold_passages=[GoldPassage(source="ipc/Section_302.txt", match="document"),
+                                   GoldPassage(source="ipc/Section_34.txt", match="document")],
+                    passage_match="all", source="t", source_id="s1", annotation_provenance="human:test")  # fmt: skip
+    seen: list[str] = []
+
+    def invoke(q: str) -> dict:
+        seen.append(q)
+        return {"generation": "Section 302 [1] and Section 313 CrPC apply.", "verdict": "supported",
+                "citations": [{"source": "ipc/Section_302.txt"}], "evidence": [],
+                "usage": {"llm_calls": 3, "prompt_tokens": 10, "completion_tokens": 5}}  # fmt: skip
+
+    (row,) = run_full([item], invoke, sleep=0, label_space={"Section 302", "Section 34"})
+    assert seen == [STATUTE_QUESTION.format(facts=item.query)]
+    assert row["cited_sections"] == ["Section 302"] and row["mentioned_sections"] == ["Section 302"]  # 313 ∉ labels
+    assert row["cited_precision"] == 1.0 and row["cited_recall"] == 0.5

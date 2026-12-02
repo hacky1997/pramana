@@ -22,7 +22,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from evals.metrics import KS, Ranked, answer_point_coverage, mean, percentile, retrieval_scores
+from evals.metrics import (
+    KS,
+    Ranked,
+    answer_point_coverage,
+    mean,
+    mentioned_sections,
+    multilabel_f1,
+    percentile,
+    retrieval_scores,
+    set_prf,
+)
 from evals.schema import EvalItem, load_dataset
 
 RESULTS_DIR = Path("evals/results")
@@ -37,6 +47,18 @@ ABORT_AFTER = 6
 _PROVIDER_ERROR = re.compile(
     r"LLMError|request failed|stream failed|client error|returned an empty|returned no choices"
 )
+
+
+# DECISION: statute-identification items (IL-TUR LSI) carry bare case facts; the system is asked
+# the task's question in plain words. The facts have section numbers masked as <SECTION>.
+STATUTE_QUESTION = (
+    "Which sections of the Indian Penal Code apply to the facts below? Name every applicable section.\n\nFacts: {facts}"
+)
+
+
+def section_of(source: str) -> str:
+    """'ipc/Section_120B.txt' -> 'Section 120B' (inverse of evals.external.iltur_lsi.statute_file)."""
+    return Path(source).stem.replace("_", " ")
 
 
 def is_provider_error(error: str | None) -> bool:
@@ -94,11 +116,19 @@ def run_retrieval(items: Sequence[EvalItem], search: Callable[[str], list[Ranked
     return rows
 
 
-def run_full(items: Sequence[EvalItem], invoke: Callable[[str], dict[str, Any]], sleep: float) -> list[dict[str, Any]]:
+def run_full(
+    items: Sequence[EvalItem],
+    invoke: Callable[[str], dict[str, Any]],
+    sleep: float,
+    label_space: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """``label_space``: section ids a statute_id answer may score on (the indexed statutes);
+    sections outside it (e.g. CrPC provisions named in passing) are ignored, not counted wrong."""
     rows = []
     for item in items:
         t0 = time.perf_counter()
-        final = invoke(item.query)
+        statute = item.kind == "statute_id"
+        final = invoke(STATUTE_QUESTION.format(facts=item.query) if statute else item.query)
         latency = time.perf_counter() - t0
         answer = str(final.get("generation", ""))
         evidence = [Ranked(str(c.metadata.get("source", "")), c.text) for c in final.get("evidence", [])]
@@ -127,6 +157,17 @@ def run_full(items: Sequence[EvalItem], invoke: Callable[[str], dict[str, Any]],
             # Deterministic: answer either verified-with-valid-citations or an explicit not-found.
             row["verified"] = 1.0 if verdict in {"supported", "no_answer"} else 0.0
             row["answered"] = 0.0 if verdict == "no_answer" or not final.get("citations") else 1.0
+        if statute:
+            gold = {section_of(p.source) for p in item.gold_passages}
+            # Primary: sections the answer cites as [n] (grounded in a retrieved statute).
+            cited = {section_of(c["source"]) for c in final.get("citations", [])}
+            mentioned = mentioned_sections(answer)
+            if label_space is not None:
+                cited, mentioned = cited & label_space, mentioned & label_space
+            row.update(gold_sections=sorted(gold), cited_sections=sorted(cited), mentioned_sections=sorted(mentioned))
+            row.update({f"cited_{k}": v for k, v in set_prf(gold, cited).items()})
+            row.update({f"mentioned_{k}": v for k, v in set_prf(gold, mentioned).items()})
+            row["evidence_recall"] = retrieval_scores(item, evidence)["recall@10"]
         row["provider_error"] = is_provider_error(row["error"])
         rows.append(row)
         failed = sum(r["provider_error"] for r in rows)
@@ -232,8 +273,17 @@ def main() -> None:
             verify_answers=settings.verify_answers,
         )  # fmt: skip
         graph = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates())
-        rows = run_full(items, lambda q: run_query(graph, build_initial_state(q), settings), args.sleep)
+        labels = None
+        if any(i.kind == "statute_id" for i in items):
+            metas = collection.get(include=["metadatas"])["metadatas"] or []
+            labels = {section_of(str(m.get("source", ""))) for m in metas}
+        rows = run_full(items, lambda q: run_query(graph, build_initial_state(q), settings), args.sleep, labels)
         keys = [
+            "cited_precision",
+            "cited_recall",
+            "cited_f1",
+            "mentioned_f1",
+            "evidence_recall",
             "answer_coverage",
             "evidence_hit",
             "verified",
@@ -255,7 +305,15 @@ def main() -> None:
             meta["invalid_reason"] = f"{failed}/{len(rows)} items failed on the LLM provider" + (
                 "" if len(rows) == len(items) else f" (aborted after {len(rows)} of {len(items)})"
             )
-    result = {"meta": meta, "summary": _summarise(rows, keys), "items": rows}
+    summary = _summarise(rows, keys)
+    scored = [r for r in rows if "gold_sections" in r]
+    if scored:  # dataset-level multi-label scores, as IL-TUR reports them (macro-F1)
+        gold = [set(r["gold_sections"]) for r in scored]
+        summary["classification"] = {
+            kind: {k: round(v, 4) for k, v in multilabel_f1(gold, [set(r[f"{kind}_sections"]) for r in scored]).items()}
+            for kind in ("cited", "mentioned")
+        }  # fmt: skip
+    result = {"meta": meta, "summary": summary, "items": rows}
     label = args.label or settings.embedding_model.split("/")[-1]
     suffix = "" if meta["valid"] else "-INVALID"
     out = Path(args.out) if args.out else RESULTS_DIR / (
