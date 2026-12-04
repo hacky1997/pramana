@@ -190,6 +190,7 @@ def main() -> None:
     ap.add_argument("--web", action="store_true", help="allow web search in full mode")
     ap.add_argument("--sleep", type=float, default=0.0, help="seconds between items (API rate limits)")
     ap.add_argument("--label", default=None)
+    ap.add_argument("--index", default=None, help="index version to evaluate (default: the active one)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
@@ -214,7 +215,19 @@ def main() -> None:
     settings = get_settings()
     if not args.web:
         settings = settings.model_copy(update={"web_search_enabled": False})
-    embedder, collection = open_index(settings)
+    if args.index:  # a version not (yet) active: `legal-rag index eval`
+        from legal_rag.retrieval.registry import IndexRegistry
+        from legal_rag.retrieval.store import open_version
+
+        fingerprint = IndexRegistry(settings.vector_db_dir).get(args.index)["fingerprint"]
+        embedder, collection = open_version(settings, args.index, fingerprint)
+        # Report the settings the index was built with, not the ones in .env.
+        settings = settings.model_copy(update={
+            "embedding_model": fingerprint["embedding_model"], "chunking_strategy": fingerprint["chunking_strategy"],
+            "chunk_size": fingerprint["chunk_size"], "chunk_overlap": fingerprint["chunk_overlap"],
+        })  # fmt: skip
+    else:
+        embedder, collection = open_index(settings)
     if collection.count() == 0:
         raise SystemExit("Collection is empty - run `legal-rag ingest` first.")
 
@@ -229,6 +242,7 @@ def main() -> None:
         "subset": args.subset,
         "subset_sha256": _sha256(args.subset) if args.subset else None,
         "n_items": len(items),
+        "index": collection.name,
         "settings": {
             "embedding_model": settings.embedding_model,
             "collection": collection.name,

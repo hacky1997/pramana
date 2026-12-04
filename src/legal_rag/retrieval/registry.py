@@ -76,7 +76,7 @@ def version_name(base: str, fingerprint: dict[str, Any]) -> str:
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat()  # microseconds: versions made in one second still order
 
 
 # One lock object per lock file per process: a second FileLock on the same file in the same

@@ -1,10 +1,11 @@
 """
-Command-line entry point:  `legal-rag ingest` | `legal-rag chat` | `legal-rag serve`.
+Command-line entry point:  `legal-rag ingest` | `legal-rag index …` | `legal-rag chat` | `legal-rag serve`.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,6 +28,48 @@ def cmd_ingest(args: argparse.Namespace, settings: Settings) -> None:
                    force=args.force, index=getattr(args, "index", None))  # fmt: skip
     except (CorpusMismatchError, IndexConfigError, IndexBusyError) as exc:
         raise SystemExit(f"ingest refused: {exc}") from exc
+
+
+def cmd_index(args: argparse.Namespace, settings: Settings) -> None:
+    """legal-rag index build | eval NAME | promote NAME | rollback | list | gc."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from legal_rag.ingest import versions
+    from legal_rag.ingest.pipeline import CorpusMismatchError
+    from legal_rag.retrieval.registry import IndexBusyError, IndexConfigError
+
+    console = Console()
+    try:
+        if args.action == "build":
+            report = versions.build(settings)
+            console.print(f"Built {report.index}. Next: `legal-rag index eval {report.index}`, then "
+                          f"`legal-rag index promote {report.index}`.", markup=False)  # fmt: skip
+        elif args.action == "eval":
+            record = versions.evaluate(settings, args.name, args.dataset)
+            console.print(f"{args.name}: {json.dumps(record['summary'])}", markup=False)
+        elif args.action == "promote":
+            if args.skip_eval and not args.reason:
+                raise SystemExit("--skip-eval needs --reason (it is recorded in the registry)")
+            previous = versions.promote(settings, args.name, skip_eval_reason=args.reason if args.skip_eval else None)
+            console.print(f"Active index: {args.name} (was {previous}). A running server switches on its "
+                          "next request.", markup=False)  # fmt: skip
+        elif args.action == "rollback":
+            console.print(f"Active index: {versions.rollback(settings)}", markup=False)
+        elif args.action == "gc":
+            removed = versions.gc(settings, args.keep)
+            console.print(f"Removed {len(removed)} version(s): {', '.join(removed) or '-'}", markup=False)
+        else:
+            table = Table(title="Index versions")
+            rows = versions.describe(settings)
+            table.add_column("name", overflow="fold")  # names are typed back into promote/eval: never cut
+            for col in ("status", "model", "chunking", "chunks", "docs", "hit@5", "created_at"):
+                table.add_column(col)
+            for row in rows:
+                table.add_row(*["" if v is None else str(v) for v in row.values()])
+            console.print(table)
+    except (IndexConfigError, IndexBusyError, CorpusMismatchError) as exc:
+        raise SystemExit(f"index {args.action} refused: {exc}") from exc
 
 
 def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
@@ -130,6 +173,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     p_ingest.add_argument("--force", action="store_true", help="rebuild the target index version from scratch")
     p_ingest.add_argument("--index", default=None, help="index version to update (default: the active one)")
 
+    p_index = sub.add_parser("index", help="Index versions: build, eval, promote, rollback, list, gc")
+    acts = p_index.add_subparsers(dest="action", required=True)
+    acts.add_parser("build", help="Build the index the current settings describe (does not switch to it)")
+    p_eval = acts.add_parser("eval", help="Measure a version on the retrieval eval set")
+    p_eval.add_argument("name")
+    p_eval.add_argument("--dataset", default="evals/datasets/derived.jsonl")
+    p_promote = acts.add_parser("promote", help="Switch to a version if it passes the quality gate")
+    p_promote.add_argument("name")
+    p_promote.add_argument("--skip-eval", action="store_true", dest="skip_eval")
+    p_promote.add_argument("--reason", default=None)
+    acts.add_parser("rollback", help="Switch back to the previous version")
+    acts.add_parser("list", help="List versions")
+    p_gc = acts.add_parser("gc", help="Delete old versions")
+    p_gc.add_argument("--keep", type=int, default=None, help="versions to keep besides the active one")
+
     p_chat = sub.add_parser("chat", help="Interactive chat in the terminal")
     p_chat.add_argument("--top-k", type=int, default=None, dest="top_k")
     p_chat.add_argument("--template", default="default_qa", choices=TEMPLATE_CHOICES)
@@ -144,7 +202,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     settings = get_settings()
     log_file = settings.log_file or (Path("logs/cli.log") if args.command == "chat" else None)
     configure_logging(settings.log_level, settings.log_format, log_file)
-    {"ingest": cmd_ingest, "chat": cmd_chat, "serve": cmd_serve}[args.command](args, settings)
+    {"ingest": cmd_ingest, "index": cmd_index, "chat": cmd_chat, "serve": cmd_serve}[args.command](args, settings)
 
 
 if __name__ == "__main__":
