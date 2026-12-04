@@ -9,6 +9,7 @@ import secrets
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from legal_rag.agent.graph import create_agentic_rag_graph, run_query, stream_query
@@ -32,14 +33,31 @@ def new_session_id() -> str:
     return secrets.token_urlsafe(18)  # 24 url-safe chars, unguessable
 
 
+@dataclass(frozen=True)
+class LoadedIndex:
+    """Everything a request needs from one index version; swapped as a whole."""
+
+    agent_app: Any
+    collection: Any
+    embedding_model: str
+    index_name: str
+    index_fp: str
+    registry_mtime: float
+
+
 class RAGService:
+    """Loaded resources. The active index can change while the server runs (`legal-rag index
+    promote` / `rollback`, or an admin reload): each request checks the registry's mtime (one
+    stat), and on a change a background thread loads the new version and swaps it in. Requests
+    keep using the old one until then; each request uses one version from start to finish."""
+
     def __init__(self) -> None:
         self.config: Settings | None = None
-        self.agent_app: Any = None
-        self.collection: Any = None
         self.provider_name = ""
-        self.embedding_model = ""
         self.is_ready = False
+        self._loaded: LoadedIndex | None = None
+        self._reload_lock = threading.Lock()
+        self._failed_mtime = -1.0
 
     def initialize(self) -> None:
         self.config = get_settings()
@@ -52,16 +70,84 @@ class RAGService:
             except (IndexConfigError, IndexBusyError, CorpusMismatchError) as exc:
                 # The index on disk stays valid: serve it, and say why it was not updated.
                 logger.warning("AUTO_INGEST skipped: %s", exc)
-        embedder, self.collection = open_index(self.config)
-        self.embedding_model = embedder.model_name
         self.provider_name = get_provider(self.config).name
-        self.agent_app = create_agentic_rag_graph(self.config, self.collection, embedder, load_prompt_templates())
+        self._loaded = self._load()
         self.is_ready = True
         logger.info(
             "service ready",
-            extra={"llm_provider": self.provider_name, "index": self.collection.name,
-                   "indexed_chunks": self.collection.count()},
+            extra={"llm_provider": self.provider_name, "index": self._loaded.index_name,
+                   "indexed_chunks": self._loaded.collection.count()},
         )  # fmt: skip
+
+    def _load(self) -> LoadedIndex:
+        from legal_rag.retrieval.registry import IndexRegistry
+
+        assert self.config is not None
+        mtime = IndexRegistry(self.config.vector_db_dir).mtime()  # read first: a change during the load reloads again
+        embedder, collection = open_index(self.config)
+        graph = create_agentic_rag_graph(self.config, collection, embedder, load_prompt_templates())
+        fp = str((collection.metadata or {}).get("index_fp", ""))
+        return LoadedIndex(graph, collection, embedder.model_name, collection.name, fp, mtime)
+
+    def _swap(self) -> None:
+        """Load the active version and swap it in; on failure keep serving the current one."""
+        from legal_rag.retrieval.registry import IndexRegistry
+
+        assert self.config is not None
+        try:
+            loaded = self._load()
+        # Model download/load (OSError), missing or mismatched collection (RuntimeError), bad
+        # registry (ValueError/KeyError): the server must keep answering with the index it has.
+        except (OSError, RuntimeError, ValueError, KeyError):
+            self._failed_mtime = IndexRegistry(self.config.vector_db_dir).mtime()
+            logger.exception("Index reload failed; still serving %s",
+                             self._loaded.index_name if self._loaded else None)  # fmt: skip
+            return
+        finally:
+            self._reload_lock.release()
+        previous = self._loaded.index_name if self._loaded else None
+        self._loaded = loaded
+        logger.info("Index switched", extra={"index": loaded.index_name, "previous_index": previous,
+                                              "indexed_chunks": loaded.collection.count()})  # fmt: skip
+
+    def reload(self, *, wait: bool = False) -> bool:
+        """Start loading the active index version (``wait``: until it is swapped in).
+        False if a reload is already running."""
+        if not self._reload_lock.acquire(blocking=False):
+            return False
+        if wait:
+            self._swap()
+        else:
+            threading.Thread(target=self._swap, name="index-reload", daemon=True).start()
+        return True
+
+    def current(self) -> LoadedIndex:
+        """The index for this request; notices a promote/rollback made elsewhere."""
+        from legal_rag.retrieval.registry import IndexRegistry
+
+        if self._loaded is None or self.config is None:
+            raise RuntimeError("RAG Service is not initialized yet.")
+        mtime = IndexRegistry(self.config.vector_db_dir).mtime()
+        if mtime != self._loaded.registry_mtime and mtime != self._failed_mtime:
+            self.reload()
+        return self._loaded
+
+    # Read-only views used by the routes.
+    @property
+    def collection(self) -> Any:
+        return self._loaded.collection if self._loaded else None
+
+    @property
+    def agent_app(self) -> Any:
+        return self._loaded.agent_app if self._loaded else None
+
+    @property
+    def embedding_model(self) -> str:
+        return self._loaded.embedding_model if self._loaded else ""
+
+    @property
+    def index_name(self) -> str:
+        return self._loaded.index_name if self._loaded else ""
 
     @property
     def collection_size(self) -> int:
@@ -127,7 +213,7 @@ class RAGService:
             raise RuntimeError("RAG Service is not initialized yet.")
         state, session_id, memory = self.prepare(req, principal)
         t0 = time.perf_counter()
-        final = run_query(self.agent_app, state, self.config)
+        final = run_query(self.current().agent_app, state, self.config)
         self.remember(memory, req.query, final)
         return self.to_response(final, time.perf_counter() - t0, request_id, session_id)
 
@@ -141,6 +227,7 @@ class RAGService:
         if not self.is_ready or self.config is None:
             raise RuntimeError("RAG Service is not initialized yet.")
         config = self.config
+        agent_app = self.current().agent_app  # one index version for the whole request
         state, session_id, memory = self.prepare(req, principal)
         events: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue(maxsize=1000)
         stop = threading.Event()
@@ -152,7 +239,7 @@ class RAGService:
         def work() -> None:
             t0 = time.perf_counter()
             try:
-                final = stream_query(self.agent_app, state, config, emit, cancelled=stop.is_set)
+                final = stream_query(agent_app, state, config, emit, cancelled=stop.is_set)
                 self.remember(memory, req.query, final)
                 emit("final", self.to_response(final, time.perf_counter() - t0, request_id, session_id))
             except Exception:

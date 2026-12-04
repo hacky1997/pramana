@@ -140,6 +140,7 @@ async def ready() -> JSONResponse:
         "ready": rag_service.is_ready,
         "llm_provider": rag_service.provider_name or None,
         "embedding_model": rag_service.embedding_model or None,
+        "index": rag_service.index_name or None,
         "indexed_chunks": rag_service.collection_size,
         "auth_mode": _S.auth_mode,
     }

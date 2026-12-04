@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from legal_rag.agent.graph import create_agentic_rag_graph
 from legal_rag.api import app as app_mod
 from legal_rag.api.ratelimit import TokenBucket
-from legal_rag.api.service import RAGService
+from legal_rag.api.service import LoadedIndex, RAGService
 from legal_rag.llm.prompts import load_prompt_templates
 from tests.unit.fakes import EMB, make_settings
 
@@ -25,11 +25,11 @@ def parse_sse(text: str) -> list[tuple[str, dict]]:
 
 @pytest.fixture()
 def client(monkeypatch, collection, tmp_path):
-    cfg = make_settings(memory_db_path=tmp_path / "mem.db")
+    cfg = make_settings(memory_db_path=tmp_path / "mem.db", vector_db_dir=tmp_path / "db")
     svc = RAGService()
-    svc.config, svc.collection, svc.is_ready = cfg, collection, True
-    svc.provider_name, svc.embedding_model = "mock", EMB.model_name
-    svc.agent_app = create_agentic_rag_graph(cfg, collection, EMB, load_prompt_templates())
+    svc.config, svc.is_ready, svc.provider_name = cfg, True, "mock"
+    graph = create_agentic_rag_graph(cfg, collection, EMB, load_prompt_templates())
+    svc._loaded = LoadedIndex(graph, collection, EMB.model_name, collection.name, "", 0.0)
     monkeypatch.setattr(app_mod, "rag_service", svc)
     monkeypatch.setattr(app_mod, "limiter", TokenBucket(600, 100))
     return TestClient(app_mod.app)
