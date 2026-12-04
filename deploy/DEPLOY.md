@@ -58,8 +58,63 @@ fly deploy --config deploy/fly.toml
 - [ ] behind a proxy: `FORWARDED_ALLOW_IPS` set to the proxy's address
 - [ ] scrape `/metrics`; alert on `rag_budget_stops_total`, `rag_errors_total`, p95 of `rag_request_seconds`
 - [ ] optional tracing: install the `otel` extra and set `OTEL_EXPORTER_OTLP_ENDPOINT`
+- [ ] `ADMIN_API_KEYS` only where documents should be uploadable; keep admin keys apart from chat keys
+- [ ] `EMBEDDING_MODEL_REVISION` pinned; back up `VECTOR_DB_DIR` and `data/corpus/uploads` together
 
-## Updating the corpus
+## Adding documents
 
-Add/replace files in `data/corpus/`, rebuild/redeploy; with `AUTO_INGEST=true` the server
-re-indexes changed files on start (unchanged chunks are skipped, removed files are purged).
+The corpus folder (`data/corpus`, `CORPUS_DIR`) is the source of truth; every index can be
+rebuilt or caught up from it.
+
+- **While the server runs:** use the admin API. Set `ADMIN_API_KEYS` (separate from
+  `API_KEYS`; the routes don't exist without it). Uploads are checked (type, content
+  signature, `MAX_UPLOAD_BYTES`), saved under `CORPUS_DIR/uploads/`, and indexed by one
+  background worker. They are answerable as soon as the job is `done`, with no restart.
+
+  ```bash
+  curl -H "Authorization: Bearer $ADMIN_KEY" -F file=@act.pdf  localhost:8080/admin/documents   # 202 {job_id}
+  curl -H "Authorization: Bearer $ADMIN_KEY" localhost:8080/admin/jobs/<job_id>
+  curl -H "Authorization: Bearer $ADMIN_KEY" localhost:8080/admin/documents
+  curl -H "Authorization: Bearer $ADMIN_KEY" -X DELETE localhost:8080/admin/documents/uploads/act.pdf
+  ```
+
+  Uploading the same bytes again is a no-op; a changed file under the same name replaces the
+  old one.
+- **Offline:** drop files into `data/corpus/` and run `legal-rag ingest` (or restart with
+  `AUTO_INGEST=true`). Files whose bytes are unchanged are skipped without being read, and
+  deleted files lose their chunks.
+
+Only one writer runs at a time (a lock in `VECTOR_DB_DIR`). A CLI ingest started while an
+upload job is running is refused rather than interleaved; upload jobs wait up to
+`INGEST_LOCK_WAIT_S` for a CLI ingest to finish.
+
+In Docker Compose the corpus is mounted writable so uploads land in `data/corpus/uploads`
+on the host. On Linux the container's `app` user must be able to write there.
+
+## Changing the embedding model or chunking (index versions)
+
+Each index is a version identified by a fingerprint: embedding model plus
+`EMBEDDING_MODEL_REVISION`, query prefix, chunking strategy, size and overlap, and index
+schema. `vector_db/index_registry.json` records the versions and which one is active. The
+server always serves the active version with the model it was built with, so changing
+`EMBEDDING_MODEL` in `.env` alone changes nothing; `legal-rag ingest` refuses it.
+
+```bash
+EMBEDDING_MODEL=BAAI/bge-base-en-v1.5 legal-rag index build        # beside the live index; serving untouched
+legal-rag index eval  <new-version>                                   # retrieval eval (run from the repo root)
+legal-rag index eval  <active-version>                                # once, if the active one has no eval yet
+legal-rag index promote <new-version>                                 # only if it doesn't regress (evals/gate.py)
+legal-rag index list
+legal-rag index rollback                                              # instant: the old version is still on disk
+legal-rag index gc --keep 2                                           # delete older versions
+```
+
+- `promote` first catches the new version up with documents added during the build, then
+  switches in one atomic write.
+- A running server notices the switch on its next request and loads the new version in
+  the background, serving the old one until it is ready.
+- `--skip-eval --reason "…"` promotes without the gate; the reason is recorded.
+- Building a version embeds the whole corpus again: plan for the time and the disk space of
+  a second index.
+- Pin `EMBEDDING_MODEL_REVISION` (a Hugging Face commit hash): the same model name can
+  change upstream, which would silently change the vectors.
