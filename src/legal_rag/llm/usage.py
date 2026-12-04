@@ -64,6 +64,15 @@ def record(prompt_tokens: int = 0, completion_tokens: int = 0) -> None:
         scope.usage.completion_tokens += completion_tokens
 
 
+def time_left() -> float | None:
+    """Seconds until the run's deadline (never negative), or None outside a run scope.
+    Slow non-LLM work (web fetches, tool calls) bounds its own waits with this."""
+    scope = _scope.get()
+    if scope is None:
+        return None
+    return max(0.0, scope.budget.deadline - time.monotonic())
+
+
 def exhausted(reserve_calls: int = 0) -> str | None:
     """Why the run must stop spending, or None. ``reserve_calls`` keeps room for
     the calls still needed to finish (answer + verify)."""

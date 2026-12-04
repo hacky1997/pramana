@@ -91,6 +91,10 @@ def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -
             key = (name, json.dumps(args, sort_keys=True))
             if key in seen and name != "finish":
                 text = f"You already ran {name} with these arguments (step {seen[key]['step']}); see results above."
+            elif name != "finish" and usage.time_left() == 0:
+                # Out of time: don't start more searches or fetches; the agent turn will stop next.
+                text = f"Skipped {name}: the time budget for this question is used up."
+                update["budget_note"] = "time budget reached"
             else:
                 result = toolbox.run(name, args, pool)
                 pool = result.pool

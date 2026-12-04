@@ -134,6 +134,12 @@ class Settings(BaseSettings):
     web_search_enabled: bool = True
     web_search_num_results: int = Field(5, ge=1, le=20)
     web_search_timeout: int = Field(8, ge=1, le=60)
+    # Hard limit on one web search, fetches included (also cut to the run's remaining time).
+    web_search_total_timeout: float = Field(20.0, ge=1.0, le=300.0)
+    # Egress proxy for page fetches, e.g. Smokescreen (http://host:4750). The production way to
+    # keep fetches off internal addresses: the proxy enforces it for every process on the host.
+    # Unset: fetches connect directly and each connection's address is checked in-process.
+    web_fetch_proxy: str | None = None
     web_max_response_bytes: int = Field(2_000_000, ge=10_000)
     web_chunk_max_chars: int = Field(3000, ge=200)
     web_chunk_min_chars: int = Field(150, ge=0)
