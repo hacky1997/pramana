@@ -1,8 +1,22 @@
 services:
-  legal-rag:
-    build: .
+  # Edge: the only published port. Caps request bodies before they reach Python and
+  # passes the real client address on (rate limiting is per client when AUTH_MODE=none).
+  proxy:
+    image: nginx:1.28-alpine
     ports:
       - "8080:8080"
+    environment:
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-16384}
+    volumes:
+      - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      - legal-rag
+    restart: unless-stopped
+
+  legal-rag:
+    build: .
+    expose:
+      - "8080"   # reachable only through the proxy
     # Secrets (GROQ_API_KEY) come from .env at runtime - never baked into the image.
     env_file:
       - path: .env
@@ -13,6 +27,10 @@ services:
       MEMORY_DB_PATH: /data/memory.db
       CORPUS_DIR: /app/corpus
       AUTO_INGEST: "true"
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-16384}
+      # Trust X-Forwarded-For from any peer: safe only because this container publishes no
+      # port, so the proxy above is the only thing that can reach it.
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - data:/data
       - ./data/corpus:/app/corpus:ro

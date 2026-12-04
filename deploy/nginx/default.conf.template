@@ -1,0 +1,26 @@
+# Reverse proxy in front of the app (docker-compose.yml). The official nginx image renders
+# this template at start-up, filling in ${MAX_BODY_BYTES} from the environment; nginx's own
+# $variables are left alone.
+server {
+    listen 8080;
+
+    # Request bodies are capped here, before they reach Python: declared (Content-Length) and
+    # chunked bodies alike. The app enforces the same limit as a second line of defence.
+    client_max_body_size ${MAX_BODY_BYTES};
+    client_body_buffer_size ${MAX_BODY_BYTES};
+
+    location / {
+        proxy_pass http://legal-rag:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # The edge proxy sets the client address itself; a client-sent X-Forwarded-For is dropped.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $request_id;
+
+        # /chat/stream is server-sent events: pass tokens through as they arrive.
+        proxy_buffering off;
+        # Longer than the app's per-question limit (RUN_TIMEOUT_S, 90 s by default).
+        proxy_read_timeout 120s;
+    }
+}

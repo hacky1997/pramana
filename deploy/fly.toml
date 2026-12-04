@@ -11,6 +11,10 @@ primary_region = "bom"       # pick the region closest to your users
   AUTH_MODE = "api_key"      # set API_KEYS with `fly secrets set`
   AUTO_INGEST = "true"
   LOG_FORMAT = "json"
+  # Client address from Fly's proxy (X-Forwarded-For) instead of the proxy's own address.
+  # The internal port is not public: only fly-proxy and your organisation's private
+  # network reach it. Request bodies are capped in the app (MAX_BODY_BYTES).
+  FORWARDED_ALLOW_IPS = "*"
 
 [[mounts]]
   source = "legal_rag_data"

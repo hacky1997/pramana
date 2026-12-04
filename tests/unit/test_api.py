@@ -63,6 +63,24 @@ def test_body_size_limit(api):
     client, _ = api
     r = client.post("/chat", content=b"{" + b" " * 20_000 + b"}", headers={"Content-Type": "application/json"})
     assert r.status_code == 413
+    assert len(r.headers["X-Request-ID"]) == 32  # still carries a request id
+
+
+def test_body_size_limit_applies_without_content_length(api):
+    """A chunked upload declares no length; the bytes themselves are counted."""
+    client, calls = api
+
+    def chunked(body: bytes):
+        for i in range(0, len(body), 1000):
+            yield body[i : i + 1000]
+
+    big = b'{"query": "hi"' + b" " * 20_000 + b"}"  # valid JSON, over the limit
+    r = client.post("/chat", content=chunked(big), headers={"Content-Type": "application/json"})
+    assert r.status_code == 413 and not calls  # the handler never ran
+    assert len(r.headers["X-Request-ID"]) == 32
+
+    r = client.post("/chat", content=chunked(b'{"query": "hi"}'), headers={"Content-Type": "application/json"})
+    assert r.status_code == 200 and calls["body"].query == "hi"
 
 
 def test_api_key_auth(api, monkeypatch):
@@ -83,6 +101,20 @@ def test_rate_limit(api, monkeypatch):
     assert codes == [200, 200, 429]
     r = client.post("/chat", json={"query": "hi"})
     assert int(r.headers["Retry-After"]) > 0
+
+
+@pytest.mark.parametrize("trusted, expected", [("*", [200, 200]), ("10.9.9.9", [200, 429])])
+def test_behind_a_proxy_rate_limit_is_per_client_only_when_the_proxy_is_trusted(api, monkeypatch, trusted, expected):
+    """uvicorn's proxy-header handling, as FORWARDED_ALLOW_IPS configures it in deployment."""
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    monkeypatch.setattr(app_mod, "limiter", TokenBucket(per_minute=1, burst=1))
+    client = TestClient(ProxyHeadersMiddleware(app_mod.app, trusted_hosts=trusted))
+    codes = [
+        client.post("/chat", json={"query": "hi"}, headers={"X-Forwarded-For": ip}).status_code
+        for ip in ("203.0.113.1", "203.0.113.2")
+    ]
+    assert codes == expected  # untrusted: both look like the proxy and share one bucket
 
 
 def test_token_bucket_refills():

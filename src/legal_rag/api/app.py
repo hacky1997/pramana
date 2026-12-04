@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from legal_rag.api.auth import principal
+from legal_rag.api.bodylimit import BodyLimitMiddleware
 from legal_rag.api.ratelimit import TokenBucket
 from legal_rag.api.schemas import ChatRequest, ChatResponse, ChunkOut
 from legal_rag.api.service import rag_service
@@ -53,17 +54,15 @@ if _S.cors_origins.strip():
         allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
     )
 
+# Added before request_context, so it runs inside it: a 413 still gets the request id and headers.
+app.add_middleware(BodyLimitMiddleware, max_bytes=_S.max_body_bytes)
+
 
 @app.middleware("http")
 async def request_context(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     incoming = request.headers.get("x-request-id", "")
     request_id = incoming if _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
     request.state.request_id = request_id
-
-    length = request.headers.get("content-length")
-    if length is not None and (not length.isdigit() or int(length) > _S.max_body_bytes):
-        metrics.HTTP_REJECTS.labels("body_too_large").inc()
-        return JSONResponse({"detail": "Request body too large"}, status_code=413, headers={"X-Request-ID": request_id})
 
     with bind_request(request_id=request_id, route=request.url.path):
         response = await call_next(request)
