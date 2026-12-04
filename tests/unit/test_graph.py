@@ -185,3 +185,53 @@ def test_llm_outage_is_not_reported_as_not_found(collection, scripted):
     assert final["path"] == "agent"
     assert final["generation"] == UNAVAILABLE_MSG  # not "Not found in the provided documents."
     assert final["verdict"] == "unverified" and final["error"]
+
+
+# ─── follow-up questions are rewritten using the session's history ────────────
+
+HISTORY = (
+    "User: What does Section 420 IPC cover?\nAssistant: Cheating and dishonestly inducing delivery of property [1]."
+)
+
+
+def test_follow_up_is_rewritten_to_a_standalone_question_before_guard_and_retrieval(config, collection, scripted):
+    seen = {}
+
+    def guard(user_text):
+        seen["guard"] = user_text
+        return "LEGAL"
+
+    standalone = "What is the punishment for cheating under Section 420 IPC?"
+    p = scripted(replies={"agent_contextualizer": standalone, "agent_domain_checker": guard})
+    final = _run(config, collection, "And the punishment?", chat_history=HISTORY)
+    assert p.calls[:2] == ["agent_contextualizer", "agent_domain_checker"]
+    assert final["current_query"] == standalone and standalone in seen["guard"]
+    assert final["original_query"] == "And the punishment?"  # the answer still addresses what was asked
+
+
+def test_follow_up_without_back_reference_words_is_still_rewritten(config, collection, scripted):
+    """The keyword heuristic misses this one; the rewrite step does not depend on keywords."""
+    p = scripted(replies={"agent_contextualizer": "Is the offence under Section 420 IPC bailable?"})
+    final = _run(config, collection, "Is the offence bailable?", chat_history=HISTORY)
+    assert "agent_contextualizer" in p.calls and "Section 420" in final["current_query"]
+
+
+def test_no_history_means_no_rewrite_call(config, collection, scripted):
+    p = scripted()
+    final = _run(config, collection, "What is a non-compete agreement?")
+    assert "agent_contextualizer" not in p.calls
+    assert final["current_query"] == "What is a non-compete agreement?"
+
+
+def test_rewrite_can_be_turned_off(collection, scripted):
+    p = scripted()
+    _run(make_settings(memory_condense_query=False), collection, "And the punishment?", chat_history=HISTORY)
+    assert "agent_contextualizer" not in p.calls
+
+
+def test_failed_rewrite_falls_back_to_the_memory_heuristic(config, collection, scripted):
+    scripted(replies={"agent_contextualizer": "!raise"})
+    heuristic = "And the punishment?\n\nPrevious conversation context: What does Section 420 IPC cover?"
+    final = _run(config, collection, "And the punishment?", resolved_query=heuristic, chat_history=HISTORY)
+    assert final["current_query"] == heuristic
+    assert final["generation"]  # still answers

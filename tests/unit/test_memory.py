@@ -44,3 +44,11 @@ def test_resolve_query_attaches_context_only_to_follow_ups(tmp_path):
     resolved = m.resolve_query("What about cruelty under it?")
     assert resolved.startswith("What about cruelty under it?")
     assert "Section 13 of the Hindu Marriage Act" in resolved
+
+
+def test_history_text_lists_the_sessions_recent_turns(tmp_path):
+    m = MemoryManager(str(tmp_path / "m.db"), "p", recent_turns=2, max_facts=5, session_id="s1")
+    assert m.history_text() == ""
+    m.record_user_and_assistant_turn("Q1?", "A1 [1].")
+    m.record_user_and_assistant_turn("Q2?", "A2 [1].")
+    assert m.history_text() == "User: Q2?\nAssistant: A2 [1]."  # only the last `recent_turns` turns

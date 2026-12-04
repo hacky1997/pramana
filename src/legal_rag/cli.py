@@ -82,6 +82,7 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
             hybrid=args.hybrid,
             rerank=args.rerank,
             memory_context=memory.build_context(query),
+            chat_history=memory.history_text(),
             session_id=memory.session_id,
             profile_id=memory.profile_id,
         )

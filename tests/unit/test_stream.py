@@ -70,3 +70,17 @@ def test_follow_up_uses_session_memory(client):
     assert turns[0].content == "How can a party terminate the agreement?"
     # The other session sees none of it.
     assert len(svc._memory("ip:testclient", other["session_id"]).get_recent_turns(10)) == 2
+
+
+def test_follow_up_in_a_session_is_rewritten_with_that_sessions_history(client, scripted):
+    prompts = []
+    p = scripted(replies={"agent_contextualizer": lambda u: prompts.append(u) or "How much notice ends the agreement?"})
+    sid = client.post("/chat", json={"query": "How can a party terminate the agreement?"}).json()["session_id"]
+    assert "agent_contextualizer" not in p.calls  # first turn: no history, no extra call
+
+    client.post("/chat", json={"query": "How much notice?", "session_id": sid})
+    assert p.calls.count("agent_contextualizer") == 1
+    assert "User: How can a party terminate the agreement?" in prompts[0]
+
+    client.post("/chat", json={"query": "How much notice?"})  # a new session has no history
+    assert p.calls.count("agent_contextualizer") == 1

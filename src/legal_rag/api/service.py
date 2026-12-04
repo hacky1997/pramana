@@ -86,6 +86,7 @@ class RAGService:
             hybrid=req.hybrid,
             rerank=req.rerank,
             memory_context=memory.build_context(req.query) if memory else "",
+            chat_history=memory.history_text() if memory else "",
             session_id=session_id,
         )
         return state, session_id, memory

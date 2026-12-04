@@ -141,6 +141,15 @@ def _postprocess_answer(answer: str, question: str, answer_style: str) -> str:
 # ─────────────────────────── nodes ───────────────────────────────────────────
 
 
+def _first_line(text: str | None) -> str:
+    """The first non-empty line, without wrapping quotes or a 'Standalone question:' label."""
+    for line in (text or "").splitlines():
+        line = re.sub(r"^\s*(?:standalone question|question)\s*:\s*", "", line, flags=re.I).strip().strip("\"'")
+        if line:
+            return line
+    return ""
+
+
 def _err(err: str | None) -> dict[str, Any]:
     return {"error": err} if err else {}
 
@@ -148,8 +157,24 @@ def _err(err: str | None) -> dict[str, Any]:
 def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: LLMCaller) -> dict[str, Node]:
     top_n = config.generator_top_n
 
+    def contextualize(state: AgenticRAGState) -> dict[str, Any]:
+        """Rewrite a follow-up into a standalone question for retrieval (the usual
+        "condense question" step). Only runs when the session has history; on failure the
+        memory heuristic's form of the query stands."""
+        history = (state.get("chat_history") or "").strip()
+        if not history or not config.memory_condense_query:
+            return {}
+        r = llm("contextualizer", "agent_contextualizer", state["original_query"], history,
+                max_tokens=config.rewrite_max_tokens, reserve=3)  # fmt: skip
+        standalone = _first_line(r.text)
+        if not standalone:
+            return _err(r.error)
+        return {"current_query": standalone, **_err(r.error)}
+
     def guard(state: AgenticRAGState) -> dict[str, Any]:
-        r = llm("domain_checker", "agent_domain_checker", state["original_query"], max_tokens=config.control_max_tokens)
+        # The standalone form: "And the penalty?" alone gives the classifier nothing to go on.
+        query = state.get("current_query") or state["original_query"]
+        r = llm("domain_checker", "agent_domain_checker", query, max_tokens=config.control_max_tokens)
         return {"domain_check": _parse_domain(r.text or ""), **_err(r.error)}
 
     def refuse(state: AgenticRAGState) -> dict[str, Any]:
@@ -233,6 +258,7 @@ def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: 
         }
 
     return {
+        "contextualize": contextualize,
         "guard": guard,
         "refuse": refuse,
         "policy": policy,

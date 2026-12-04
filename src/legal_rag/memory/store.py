@@ -18,6 +18,7 @@ def _tokenize(text: str) -> set[str]:
     return set(re.findall(r"[A-Za-z0-9]+", (text or "").lower()))
 
 
+# Fallback only: follow-ups are normally rewritten by the LLM (agent "contextualize" node).
 # Words that point back at an earlier turn, matched as whole words ("it" must not match
 # "limitation" or "suit"). DECISION: length alone is not a signal - "What does Section 302
 # IPC say?" is short and self-contained; attaching the previous question to it only adds noise
@@ -393,6 +394,14 @@ class MemoryManager:
             return query
 
         return f"{query}\n\nPrevious conversation context: {last_user_turn}"
+
+    def history_text(self) -> str:
+        """The session's recent turns as 'User: …' / 'Assistant: …' lines ("" when none)."""
+        lines = []
+        for turn in self.get_recent_turns(limit=self.recent_turns):
+            role = "User" if turn.role.lower() == "user" else "Assistant"
+            lines.append(f"{role}: {turn.content}")
+        return "\n".join(lines)
 
     def build_context(self, query: str) -> str:
         """

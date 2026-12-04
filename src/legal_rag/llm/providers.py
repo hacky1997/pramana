@@ -444,7 +444,7 @@ class MockProvider:
             return "YES"
         if task == "agent_verifier":
             return "SUPPORTED"
-        if task == "agent_rewriter":
+        if task in {"agent_rewriter", "agent_contextualizer"}:
             return question or user
         m = re.search(r"^\[1\][^\n]*\n(.+?)(?:\n\[2\]|\Z)", user, flags=re.S | re.M)
         snippet = " ".join((m.group(1) if m else user).split())[:300]

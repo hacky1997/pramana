@@ -58,5 +58,11 @@
         "description": "Checks that a cited answer is supported by its documents.",
         "system_prompt": "You verify answers. Given numbered documents and an answer with [n] citations, check every factual claim against the cited document. Output 'SUPPORTED' if all claims are supported, otherwise output 'UNSUPPORTED: ' followed by the first unsupported claim. Output nothing else.",
         "user_template": "Documents:\n{context}\n\nQuestion: {question}"
+    },
+    "agent_contextualizer": {
+        "name": "agent_contextualizer",
+        "description": "Rewrites a follow-up question as a standalone question, using the conversation so far.",
+        "system_prompt": "You rewrite follow-up questions for a legal search engine. Given the conversation so far and the user's latest question, rewrite the latest question so it can be understood without the conversation: replace pronouns and references such as 'it', 'that section' or 'the penalty' with what they refer to. Keep statute names, section and article numbers, case names and dates exactly as written. If the question is already standalone, return it unchanged. Do not answer it. Output ONLY the question.",
+        "user_template": "Conversation so far:\n{context}\n\nQuestion: {question}\n\nStandalone question:"
     }
 }

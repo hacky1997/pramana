@@ -30,6 +30,7 @@ class AgenticRAGState(TypedDict, total=False):
     hybrid_alpha: float
     force_rerank: bool
     memory_context: str
+    chat_history: str  # recent turns of this session, for rewriting follow-up questions
     session_id: str
     profile_id: str
 
@@ -76,6 +77,7 @@ def build_initial_state(
     hybrid: bool = False,
     rerank: bool = False,
     memory_context: str = "",
+    chat_history: str = "",
     session_id: str = "",
     profile_id: str = "",
 ) -> dict[str, Any]:
@@ -87,6 +89,7 @@ def build_initial_state(
         "retrieval_mode": "hybrid" if hybrid else "auto",
         "force_rerank": bool(rerank),
         "memory_context": memory_context,
+        "chat_history": chat_history,
         "session_id": session_id,
         "profile_id": profile_id,
         "domain_check": "",

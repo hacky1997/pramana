@@ -1,7 +1,7 @@
 """
 The agent graph.
 
-    guard ─OFF_TOPIC→ refuse → END
+    contextualize (follow-ups only) → guard ─OFF_TOPIC→ refuse → END
       └→ policy → route ─fast→  fast_retrieve → grade ─YES→ answer
                     │                            └NO→ rewrite (≤ MAX_REWRITE_LOOPS) → fast_retrieve
                     │                            └NO, rewrites used → agent   (escalation)
@@ -100,7 +100,8 @@ def create_agentic_rag_graph(
     for name, fn in nodes.items():
         g.add_node(name, cast(Any, instrument(name, fn)))
 
-    g.add_edge(START, "guard")
+    g.add_edge(START, "contextualize")
+    g.add_edge("contextualize", "guard")
     g.add_conditional_edges("guard", routes["after_guard"], ["refuse", "policy"])
     g.add_edge("refuse", END)
     g.add_edge("policy", "route")

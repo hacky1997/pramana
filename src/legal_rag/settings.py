@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     memory_recent_turns: int = Field(4, ge=0, le=50)
     memory_max_facts: int = Field(10, ge=0, le=100)
     memory_enabled: bool = True
+    # Follow-up questions are rewritten into standalone ones by the LLM, using the session's
+    # recent turns (one extra call, only when there is history). Off, or if that call fails:
+    # the keyword heuristic in memory/store.py attaches the previous question instead.
+    memory_condense_query: bool = True
 
     # ── Server / API ──────────────────────────────────────────────────────
     host: str = "127.0.0.1"
