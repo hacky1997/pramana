@@ -18,30 +18,22 @@ def _tokenize(text: str) -> set[str]:
     return set(re.findall(r"[A-Za-z0-9]+", (text or "").lower()))
 
 
+# Words that point back at an earlier turn, matched as whole words ("it" must not match
+# "limitation" or "suit"). DECISION: length alone is not a signal - "What does Section 302
+# IPC say?" is short and self-contained; attaching the previous question to it only adds noise
+# to retrieval when the user changes topic. A follow-up must refer back explicitly.
+_FOLLOW_UP_RE = re.compile(
+    r"\b(?:it|its|those|this|these|them|they|same|above|previous|earlier|former|latter"
+    r"|what about|how about|and then|then what)\b"
+    # bare "that" is usually a conjunction ("a clause that…"); only "that section" etc. refers back
+    r"|\bthat\s+(?:section|clause|article|provision|rule|act|case|judgment|order|one|point|answer)\b"
+    r"|^(?:and|also|but|so)\b",
+    re.IGNORECASE,
+)
+
+
 def _is_follow_up_question(query: str) -> bool:
-    q = (query or "").lower().strip()
-
-    if len(q.split()) <= 8:
-        return True
-
-    hints = (
-        "that",
-        "it",
-        "those",
-        "this",
-        "same",
-        "above",
-        "previous",
-        "earlier",
-        "what about",
-        "how about",
-        "and then",
-        "then what",
-        "that section",
-        "that clause",
-        "that case",
-    )
-    return any(h in q for h in hints)
+    return bool(_FOLLOW_UP_RE.search((query or "").strip()))
 
 
 @dataclass
