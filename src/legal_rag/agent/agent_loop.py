@@ -9,6 +9,7 @@ answered from the log instead of re-run. Tool output is wrapped as untrusted.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -26,6 +27,20 @@ Node = Callable[[AgenticRAGState], dict[str, Any]]
 
 # Calls still needed after the agent stops: answer + verify.
 _RESERVE_CALLS = 2
+
+# Any opening or closing tool_result tag inside tool output (case, spaces and "/" vary).
+_WRAPPER_TAG_RE = re.compile(r"<(\s*/?\s*tool_result)", re.IGNORECASE)
+
+
+def wrap_untrusted(text: str) -> str:
+    """Wrap tool output for the model, escaping any wrapper tag inside it.
+
+    Tool output carries document and web text. Without escaping, a page containing
+    ``</tool_result>`` could end the wrapper early and have what follows read as if it
+    came from outside the untrusted block.
+    """
+    escaped = _WRAPPER_TAG_RE.sub(r"&lt;\1", text)
+    return f'<tool_result untrusted="true">\n{escaped}\n</tool_result>'
 
 
 def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -> dict[str, Node]:
@@ -93,7 +108,7 @@ def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -
             messages.append({
                 "role": "tool",
                 "tool_call_id": raw["id"],
-                "content": f"<tool_result untrusted=\"true\">\n{text}\n</tool_result>",
+                "content": wrap_untrusted(text),
             })  # fmt: skip
 
         return {
