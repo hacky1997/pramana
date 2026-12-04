@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace as NS
 from typing import Any
 
@@ -25,8 +26,11 @@ class FakeCompletions:
         return self.result(kwargs) if callable(self.result) else self.result
 
 
-def _provider(result: Any, effort: str | None = None) -> tuple[OpenAICompatProvider, FakeCompletions]:
-    p = OpenAICompatProvider("cerebras", "https://example.invalid/v1", "k", "m", reasoning_effort=effort)
+def _provider(
+    result: Any, effort: str | None = None, retries: int = 0, max_wait: float = 10.0
+) -> tuple[OpenAICompatProvider, FakeCompletions]:
+    p = OpenAICompatProvider("cerebras", "https://example.invalid/v1", "k", "m", reasoning_effort=effort,
+                             max_retries=retries, retry_max_wait=max_wait)  # fmt: skip
     fake = FakeCompletions(result)
     p._client = NS(chat=NS(completions=fake))  # type: ignore[assignment]
     return p, fake
@@ -157,3 +161,333 @@ def test_stream_with_usage_on_every_chunk_counts_one_call():
         assert "".join(p.stream([("user", "q")], 32, 0.0)) == "Section 420"
         u = usage.current().usage
         assert u.calls == 1 and u.total_tokens == 13
+
+
+# ─── reasoning is switched off at the provider (stripping is only a backstop) ──
+
+
+def test_groq_asks_the_api_not_to_return_reasoning_on_every_call():
+    from legal_rag.llm.providers import GroqProvider
+
+    p = build_provider(make_settings(llm_provider="groq", groq_api_key="k"))
+    assert isinstance(p, GroqProvider)
+    fake = FakeCompletions(lambda kw: iter([]) if kw.get("stream") else _resp("YES"))
+    p._client = NS(chat=NS(completions=fake))  # type: ignore[assignment]
+    p.complete([("user", "q")], max_tokens=8, temperature=0.0)
+    p.complete_with_tools([{"role": "user", "content": "q"}], [], max_tokens=8, temperature=0.0)
+    list(p.stream([("user", "q")], max_tokens=8, temperature=0.0))
+    assert len(fake.calls) == 3
+    assert all(c["reasoning_effort"] == "none" and c["reasoning_format"] == "hidden" for c in fake.calls)
+
+
+def test_groq_reasoning_options_can_be_turned_off_for_models_without_them():
+    p = build_provider(make_settings(llm_provider="groq", groq_api_key="k", groq_reasoning_effort="",
+                                     groq_reasoning_format=None))  # fmt: skip
+    fake = FakeCompletions(_resp("ok"))
+    p._client = NS(chat=NS(completions=fake))  # type: ignore[assignment]
+    p.complete([("user", "q")], max_tokens=8, temperature=0.0)
+    assert "reasoning_effort" not in fake.calls[0] and "reasoning_format" not in fake.calls[0]
+
+
+def test_local_model_template_is_told_not_to_think():
+    from legal_rag.llm.providers import LocalQwenProvider
+
+    seen = {}
+
+    class Tok:
+        pad_token_id = 0
+
+        def apply_chat_template(self, chat, **kw):
+            seen.update(kw)
+            raise ValueError("stop here")  # only the template arguments matter
+
+    p = LocalQwenProvider.__new__(LocalQwenProvider)
+    p._tokenizer, p.enable_thinking = Tok(), False
+    with pytest.raises(LLMError, match="prompt could not be built"):  # a template error is an LLM failure
+        p._generate([{"role": "user", "content": "q"}], max_tokens=8, temperature=0.0)
+    assert seen["enable_thinking"] is False
+
+
+# ─── guardrails shared by every hosted API ────────────────────────────────────
+
+_REQ = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+
+
+def _status(cls: Any, code: int, message: str = "boom", headers: dict[str, str] | None = None) -> Any:
+    return cls(message, response=httpx.Response(code, request=_REQ, headers=headers or {}), body=None)
+
+
+class Script:
+    """create() raises or returns the next scripted item; records every call."""
+
+    def __init__(self, *items: Any) -> None:
+        self.items, self.calls = list(items), []
+
+    def create(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        item = self.items.pop(0) if len(self.items) > 1 else self.items[0]
+        if isinstance(item, Exception):
+            raise item
+        return item(kwargs) if callable(item) else item
+
+
+def _scripted(p: Any, *items: Any) -> Script:
+    script = Script(*items)
+    p._client = NS(chat=NS(completions=script))
+    return script
+
+
+def test_a_reasoning_option_the_model_rejects_is_dropped_for_good(caplog):
+    p, _ = _provider(None, effort="none")
+
+    def reject_effort(kw):
+        if "reasoning_effort" in kw:
+            raise _status(openai.BadRequestError, 400, "Unsupported value: 'reasoning_effort' does not support 'none'")
+        return _resp("ok")
+
+    script = _scripted(p, reject_effort)
+    assert p.complete([("user", "q")], 8, 0.0) == "ok"
+    assert p.complete([("user", "q")], 8, 0.0) == "ok"
+    assert ["reasoning_effort" in c for c in script.calls] == [True, False, False]  # one failed request, ever
+    assert "rejected ['reasoning_effort']" in caplog.text
+
+
+def test_groq_options_are_dropped_one_error_at_a_time():
+    """Groq names one rejected option per error (seen live with allam-2-7b): format, then effort."""
+    import groq
+
+    def model(supported):
+        def create(kw):
+            for k in ("reasoning_format", "reasoning_effort"):
+                if k in kw and k not in supported:
+                    raise _status(groq.BadRequestError, 400, f"`{k}` is not supported with this model")
+            return _resp("ok")
+
+        return create
+
+    p = build_provider(make_settings(llm_provider="groq", groq_api_key="k", llm_max_retries=0))
+    script = _scripted(p, model(supported={"reasoning_effort"}))
+    p.complete([("user", "q")], 8, 0.0)
+    assert script.calls[-1]["reasoning_effort"] == "none" and "reasoning_format" not in script.calls[-1]
+
+    p = build_provider(make_settings(llm_provider="groq", groq_api_key="k", llm_max_retries=0))
+    script = _scripted(p, model(supported=set()))
+    assert p.complete([("user", "q")], 8, 0.0) == "ok"
+    assert len(script.calls) == 3 and p._optional == {}
+    p.complete([("user", "q")], 8, 0.0)
+    assert len(script.calls) == 4  # later requests go straight through
+
+
+def test_a_bad_request_not_caused_by_the_options_keeps_them_and_fails():
+    p, _ = _provider(None, effort="none")
+    script = _scripted(p, _status(openai.BadRequestError, 400, "context length exceeded"))
+    with pytest.raises(LLMError, match="BadRequestError") as err:
+        p.complete([("user", "q")], 8, 0.0)
+    assert not err.value.transient and len(script.calls) == 2  # with, then without the options
+    assert "context length" in str(err.value)
+    assert p._optional == {"reasoning_effort": "none"}
+
+
+def test_transient_failures_are_retried_and_permanent_ones_are_not():
+    p, _ = _provider(None, retries=2, max_wait=0.01)
+    script = _scripted(
+        p, openai.APIConnectionError(request=_REQ), _status(openai.InternalServerError, 503), _resp("ok")
+    )
+    assert p.complete([("user", "q")], 8, 0.0) == "ok" and len(script.calls) == 3
+
+    script = _scripted(p, _status(openai.AuthenticationError, 401))
+    with pytest.raises(LLMError, match="AuthenticationError") as err:
+        p.complete([("user", "q")], 8, 0.0)
+    assert len(script.calls) == 1 and not err.value.transient
+
+
+def test_retry_after_is_honoured_and_a_long_one_fails_fast():
+    p, _ = _provider(None, retries=1, max_wait=1.0)
+    script = _scripted(p, _status(openai.RateLimitError, 429, headers={"retry-after": "0.2"}), _resp("ok"))
+    t0 = time.monotonic()
+    assert p.complete([("user", "q")], 8, 0.0) == "ok"
+    assert time.monotonic() - t0 >= 0.2 and len(script.calls) == 2
+
+    script = _scripted(p, _status(openai.RateLimitError, 429, headers={"retry-after": "30"}))
+    t0 = time.monotonic()
+    with pytest.raises(LLMError) as err:
+        p.complete([("user", "q")], 8, 0.0)
+    assert err.value.transient and len(script.calls) == 1 and time.monotonic() - t0 < 0.5
+
+
+def test_attempts_are_bounded_by_the_runs_deadline():
+    p, _ = _provider(None, retries=5, max_wait=5.0)
+    script = _scripted(p, _status(openai.RateLimitError, 429, headers={"retry-after": "2"}))
+    t0 = time.monotonic()
+    with usage.run_scope(timeout_s=1.0), pytest.raises(LLMError):
+        p.complete([("user", "q")], 8, 0.0)
+    assert len(script.calls) == 1 and time.monotonic() - t0 < 0.5  # a 2 s wait cannot fit in 1 s
+    assert script.calls[0]["timeout"] <= 1.0  # the attempt itself is cut to the time left
+
+    with usage.run_scope(timeout_s=0), pytest.raises(LLMError, match="time budget"):
+        p.complete([("user", "q")], 8, 0.0)
+    assert len(script.calls) == 1  # out of time: no request sent
+
+
+def test_connection_lost_mid_stream_is_an_llm_error():
+    def chunks():
+        yield NS(choices=[NS(delta=NS(content="Section"))], usage=None)
+        raise httpx.RemoteProtocolError("peer closed connection")
+
+    p, _ = _provider(chunks())
+    out: list[str] = []
+    with pytest.raises(LLMError, match="stream failed") as err:
+        for tok in p.stream([("user", "q")], 32, 0.0):
+            out.append(tok)
+    assert out == ["Section"] and err.value.transient
+
+
+def test_stream_stops_at_the_runs_deadline():
+    def slow():
+        for word in ["a ", "b ", "c "]:
+            time.sleep(0.3)
+            yield NS(choices=[NS(delta=NS(content=word))], usage=None)
+
+    p, _ = _provider(slow())
+    out: list[str] = []
+    with usage.run_scope(timeout_s=0.5), pytest.raises(LLMError, match="time budget"):
+        for tok in p.stream([("user", "q")], 32, 0.0):
+            out.append(tok)
+    assert out == ["a "]
+
+
+def test_groq_tool_turn_with_no_choices_is_an_llm_error():
+    p = build_provider(make_settings(llm_provider="groq", groq_api_key="k"))
+    _scripted(p, NS(choices=[], usage=None))
+    with pytest.raises(LLMError, match="no choices"):
+        p.complete_with_tools([{"role": "user", "content": "q"}], [], 8, 0.0)
+
+
+def test_local_generation_stops_at_the_runs_deadline():
+    from legal_rag.llm.providers import LocalQwenProvider
+
+    seen = {}
+
+    class Stop(RuntimeError):
+        pass
+
+    class Model:
+        def generate(self, **kw):
+            seen.update(kw)
+            raise Stop("captured")
+
+    class Tok:
+        pad_token_id = 0
+
+        def apply_chat_template(self, chat, **kw):
+            return "prompt"
+
+        def __call__(self, prompt, return_tensors):
+            import torch
+
+            return {"input_ids": torch.zeros((1, 3), dtype=torch.long)}
+
+    p = LocalQwenProvider.__new__(LocalQwenProvider)
+    p._tokenizer, p._model, p.enable_thinking, p.max_input_tokens, p.device = Tok(), Model(), False, 100, "cpu"
+    p._lock = __import__("threading").Lock()
+    with usage.run_scope(timeout_s=5.0), pytest.raises(LLMError, match="generation failed"):
+        p._generate([{"role": "user", "content": "q"}], max_tokens=8, temperature=0.0)
+    assert 0 < seen["max_time"] <= 5.0
+
+
+# ─── fallback chain ───────────────────────────────────────────────────────────
+
+
+class Flaky:
+    def __init__(self, name: str, fail: LLMError | None = None, stream_fail_after: int | None = None) -> None:
+        self.name, self.fail, self.stream_fail_after, self.calls = name, fail, stream_fail_after, 0
+
+    def complete(self, messages, max_tokens, temperature, task=None):
+        self.calls += 1
+        if self.fail:
+            raise self.fail
+        return f"from {self.name}"
+
+    def complete_with_tools(self, messages, tools, max_tokens, temperature):
+        from legal_rag.llm.providers import AssistantTurn
+
+        return AssistantTurn(self.complete(messages, max_tokens, temperature))
+
+    def stream(self, messages, max_tokens, temperature, task=None):
+        self.calls += 1
+        if self.fail and self.stream_fail_after is None:
+            raise self.fail
+        for i, word in enumerate(["from ", self.name]):
+            if self.stream_fail_after is not None and i >= self.stream_fail_after:
+                raise LLMError("cut", transient=True)
+            yield word
+
+
+def test_fallback_answers_and_a_transiently_failed_provider_rests(monkeypatch):
+    from legal_rag.llm.providers import FallbackProvider
+
+    clock = {"t": 1000.0}
+    monkeypatch.setattr("legal_rag.llm.providers.time.monotonic", lambda: clock["t"])
+    down, backup = Flaky("groq", LLMError("503", transient=True)), Flaky("cerebras")
+    chain = FallbackProvider([down, backup], cooldown_s=60)
+    assert chain.name == "groq>cerebras"
+    assert chain.complete([("user", "q")], 8, 0.0) == "from cerebras"
+    assert chain.complete_with_tools([], [], 8, 0.0).content == "from cerebras"
+    assert down.calls == 1  # resting: the second request went straight to the backup
+    clock["t"] += 61
+    chain.complete([("user", "q")], 8, 0.0)
+    assert down.calls == 2  # tried again after the cooldown
+
+
+def test_fallback_after_a_permanent_error_does_not_rest_the_provider():
+    from legal_rag.llm.providers import FallbackProvider
+
+    bad, backup = Flaky("groq", LLMError("401")), Flaky("cerebras")
+    chain = FallbackProvider([bad, backup], cooldown_s=60)
+    chain.complete([("user", "q")], 8, 0.0)
+    chain.complete([("user", "q")], 8, 0.0)
+    assert bad.calls == 2
+
+
+def test_fallback_errors_when_every_provider_fails_and_stops_when_out_of_time():
+    from legal_rag.llm.providers import FallbackProvider
+
+    a, b = Flaky("groq", LLMError("x", transient=True)), Flaky("cerebras", LLMError("y", transient=True))
+    with pytest.raises(LLMError, match=r"every LLM provider failed: groq: x \| cerebras: y"):
+        FallbackProvider([a, b], 60).complete([("user", "q")], 8, 0.0)
+
+    a, b = Flaky("groq", LLMError("time budget reached")), Flaky("cerebras")
+    with usage.run_scope(timeout_s=0), pytest.raises(LLMError):
+        FallbackProvider([a, b], 60).complete([("user", "q")], 8, 0.0)
+    assert b.calls == 0
+
+
+def test_stream_fails_over_only_before_the_first_token():
+    from legal_rag.llm.providers import FallbackProvider
+
+    chain = FallbackProvider([Flaky("groq", LLMError("503", transient=True)), Flaky("cerebras")], 60)
+    assert "".join(chain.stream([("user", "q")], 8, 0.0)) == "from cerebras"
+
+    backup = Flaky("cerebras")
+    chain = FallbackProvider([Flaky("groq", stream_fail_after=1), backup], 60)
+    out: list[str] = []
+    with pytest.raises(LLMError, match="cut"):
+        for tok in chain.stream([("user", "q")], 8, 0.0):
+            out.append(tok)
+    assert out == ["from "] and backup.calls == 0  # text already shown: no silent switch
+
+
+def test_build_provider_makes_the_chain_and_skips_fallbacks_without_keys(caplog):
+    from legal_rag.llm.providers import FallbackProvider
+
+    cfg = make_settings(llm_provider="groq", groq_api_key="k", cerebras_api_key="c",
+                        llm_fallback_providers="cerebras, gemini")  # fmt: skip
+    chain = build_provider(cfg)
+    assert isinstance(chain, FallbackProvider) and chain.name == "groq>cerebras"
+    assert "gemini is not usable" in caplog.text
+    assert not isinstance(build_provider(make_settings(llm_provider="groq", groq_api_key="k")), FallbackProvider)
+
+
+def test_unknown_fallback_provider_is_a_settings_error():
+    with pytest.raises(ValueError, match="LLM_FALLBACK_PROVIDERS"):
+        make_settings(llm_fallback_providers="groq,anthropik")

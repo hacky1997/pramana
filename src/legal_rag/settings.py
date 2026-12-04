@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     # budgets; reasoning models (openai/gpt-oss-*) spend those on hidden reasoning.
     groq_model: str = "qwen/qwen3.8-27b"
     groq_timeout: float = 60.0
+    # Reasoning is switched off at the provider, not stripped afterwards (stripping <think> tags
+    # stays only as a backstop). "none" turns qwen3.8's reasoning off; "hidden" keeps any reasoning
+    # out of the returned text. Both accepted with and without tools (checked live 2026-12-04).
+    # A model that rejects either (HTTP 400) is sent requests without it from then on, with a
+    # warning (llm/providers.py: _HostedChatAPI); set it empty to skip that first failed request.
+    groq_reasoning_effort: str | None = "none"
+    groq_reasoning_format: str | None = "hidden"
 
     # OpenAI-compatible providers, one generic client (llm/providers.py: OpenAICompatProvider).
     # reasoning_effort: sent only when set. DECISION: Cerebras' qwen-3.8-27b reasons by default
@@ -73,7 +80,16 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_reasoning_effort: str | None = None
     llm_timeout: float = 60.0
+    # Retries of transient failures (connection, timeout, 408/409/429, 5xx) for every hosted API,
+    # never past the run's deadline. A server asking to wait longer than llm_retry_max_wait_s
+    # is not waited for: the request fails (and a fallback provider, if any, answers).
     llm_max_retries: int = Field(2, ge=0, le=10)
+    llm_retry_max_wait_s: float = Field(10.0, ge=0.1, le=120.0)
+    # Providers to try in order when the main one fails, comma-separated, from: groq, cerebras,
+    # gemini, mistral, openai, local. Each needs its own key (or model folder); one without is
+    # skipped with a warning. A provider that failed transiently rests for llm_fallback_cooldown_s.
+    llm_fallback_providers: str = ""
+    llm_fallback_cooldown_s: float = Field(60.0, ge=0.0, le=3600.0)
     # Client-side request pacing per provider (requests/minute); None = no pacing.
     # DECISION: Gemini's free tier returned 429s within a few questions at unpaced speed;
     # 10/min is conservative - check the real per-model limit in Google AI Studio.
@@ -97,6 +113,8 @@ class Settings(BaseSettings):
     temperature: float = Field(0.0, ge=0.0, le=2.0)
     max_context_chars: int = Field(12000, ge=500)
     max_input_tokens: int = Field(8192, ge=512)
+    # Qwen3 chat templates read enable_thinking; templates without it ignore the flag.
+    local_enable_thinking: bool = False
 
     # ── Retrieval ─────────────────────────────────────────────────────────
     top_k: int = Field(5, ge=1, le=50)
@@ -201,6 +219,10 @@ class Settings(BaseSettings):
         )
 
     @property
+    def fallback_provider_list(self) -> list[str]:
+        return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+
+    @property
     def api_key_list(self) -> list[str]:
         return [k.strip() for k in self.api_keys.get_secret_value().split(",") if k.strip()]
 
@@ -208,6 +230,10 @@ class Settings(BaseSettings):
     def _auth_needs_keys(self) -> Settings:
         if self.auth_mode == "api_key" and not self.api_key_list:
             raise ValueError("AUTH_MODE=api_key requires API_KEYS")
+        allowed = ("groq", "cerebras", "gemini", "mistral", "openai", "local")
+        unknown = [p for p in self.fallback_provider_list if p not in allowed]
+        if unknown:
+            raise ValueError(f"LLM_FALLBACK_PROVIDERS: unknown {unknown}; choose from {', '.join(allowed)}")
         return self
 
 

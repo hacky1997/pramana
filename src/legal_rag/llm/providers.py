@@ -6,6 +6,11 @@ Pluggable LLM backends.
   * LocalQwenProvider - local Hugging Face checkpoint (offline, slow on CPU).
   * MockProvider      - deterministic stand-in so the app boots and tests run
                         without credentials. Its answers are always labelled.
+  * FallbackProvider  - tries LLM_FALLBACK_PROVIDERS in order when one fails.
+
+Hosted APIs share one set of guardrails (``_HostedChatAPI``): attempts bounded by the
+run's deadline, transient-only retries, and optional parameters dropped if a model
+rejects them.
 
 Every provider raises ``LLMError`` on failure (never returns an error string as
 if it were output) and records token usage into the current run scope.
@@ -17,10 +22,10 @@ import json
 import re
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from legal_rag.llm import usage
 from legal_rag.obs.logging import get_logger
@@ -29,13 +34,21 @@ from legal_rag.settings import Settings, get_settings
 logger = get_logger(__name__)
 
 Message = tuple[str, str]
+T = TypeVar("T")
 ChatMessage = dict[str, Any]
 
 MOCK_PREFIX = "[MOCK LLM - no GROQ_API_KEY or local model configured]"
 
 
 class LLMError(RuntimeError):
-    """Raised when an LLM backend fails to produce a completion."""
+    """Raised when an LLM backend fails to produce a completion.
+
+    ``transient``: an outage, timeout or rate limit, where another provider may succeed
+    (``FallbackProvider`` then rests the failing one for a while)."""
+
+    def __init__(self, message: str, *, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
 
 
 @dataclass
@@ -82,7 +95,11 @@ _THINK_RE = re.compile(r"<think>.*?(?:</think>|$)", re.S)
 
 def strip_reasoning(text: str) -> str:
     """Remove inline reasoning blocks some models emit: closed, unclosed (truncated),
-    or an orphan closing tag whose opening tag was in the prompt template."""
+    or an orphan closing tag whose opening tag was in the prompt template.
+
+    A backstop only: each provider is configured not to return reasoning in the first place
+    (Groq ``reasoning_effort``/``reasoning_format``, compatible APIs ``reasoning_effort``, the
+    local model ``enable_thinking``). This catches models or endpoints without such a switch."""
     text = _THINK_RE.sub("", text)
     if "</think>" in text:
         text = text.split("</think>")[-1]
@@ -151,50 +168,204 @@ def _parse_tool_calls(raw: Sequence[Any]) -> list[ToolCall]:
     return calls
 
 
+# ──────────────────────── hosted APIs: shared guardrails ──────────────────────
+
+
+_TRANSIENT_STATUS = {408, 409, 429}  # plus every 5xx: the statuses the vendor SDKs themselves retry
+
+
+def _retry_after(exc: BaseException | None) -> float | None:
+    """Seconds the server asked us to wait (Retry-After, in seconds), if it said."""
+    response = getattr(exc, "response", None)
+    value = response.headers.get("retry-after") if response is not None else None
+    try:
+        return max(0.0, float(value)) if value is not None else None
+    except ValueError:
+        return None  # an HTTP date: fall back to backoff
+
+
+class _HostedChatAPI:
+    """Guardrails shared by every hosted chat-completions API (Groq and each OpenAI-compatible
+    endpoint), so a provider or model added later gets them without extra code:
+
+    * **Deadline.** Each attempt's timeout is the configured one cut to the run's remaining
+      time, and no retry starts that could not finish before the run's deadline.
+    * **Retries** (tenacity) only for transient failures: connection errors, timeouts, 408, 409,
+      429 and 5xx, as the vendor SDKs do. Retry-After is honoured; a server asking for a longer
+      wait than LLM_RETRY_MAX_WAIT_S fails fast so a fallback provider can answer instead.
+      The SDK clients are built with ``max_retries=0``: their own retries would ignore the deadline.
+    * **Optional parameters** (the reasoning switches): if a model rejects them with HTTP 400,
+      the request is repeated without them and they stay off for this process, with a warning.
+      Switching to a model that lacks them therefore degrades instead of failing every call.
+    * **Errors.** Every failure, including a connection lost mid-stream, becomes ``LLMError``,
+      marked ``transient`` when another attempt or another provider may succeed.
+    """
+
+    name: str
+    model: str
+
+    def __init__(
+        self, sdk: Any, client: Any, optional: dict[str, Any], timeout: float, max_retries: int,
+        retry_max_wait: float,
+    ) -> None:  # fmt: skip
+        from tenacity import wait_random_exponential
+
+        self._sdk = sdk  # groq and openai share one exception hierarchy (same SDK generator)
+        self._client = client
+        self._optional = {k: v for k, v in optional.items() if v}
+        self._timeout = timeout
+        self._max_retries = max_retries
+        self._retry_max_wait = retry_max_wait
+        self._backoff = wait_random_exponential(multiplier=0.5, max=retry_max_wait)
+
+    # ── policy ──
+
+    def _transient(self, exc: BaseException) -> bool:
+        if isinstance(exc, self._sdk.APIConnectionError):  # includes APITimeoutError
+            return True
+        if isinstance(exc, self._sdk.APIStatusError):
+            return exc.status_code in _TRANSIENT_STATUS or exc.status_code >= 500
+        return False
+
+    def _wait(self, state: Any) -> float:
+        hint = _retry_after(state.outcome.exception() if state.outcome else None)
+        return hint if hint is not None else float(self._backoff(state))
+
+    def _stop(self) -> Any:
+        from tenacity import stop_after_attempt, stop_any, stop_before_delay
+
+        retry_max_wait = self._retry_max_wait
+        stops: list[Any] = [stop_after_attempt(self._max_retries + 1), lambda s: s.upcoming_sleep > retry_max_wait]
+        left = usage.time_left()
+        if left is not None:
+            stops.append(stop_before_delay(left))  # the retry would not finish before the run's deadline
+        return stop_any(*stops)
+
+    def _attempt_timeout(self) -> float:
+        left = usage.time_left()
+        if left is None:
+            return self._timeout
+        if left <= 0:
+            raise LLMError(f"{self.name}: time budget reached")
+        return min(self._timeout, left)
+
+    # ── requests ──
+
+    def _send(self, optional: dict[str, Any], kwargs: dict[str, Any]) -> Any:
+        return self._client.chat.completions.create(
+            model=self.model, **optional, **kwargs, timeout=self._attempt_timeout()
+        )
+
+    def _attempt(self, kwargs: dict[str, Any]) -> Any:
+        optional = self._optional
+        try:
+            return self._send(optional, kwargs)
+        except self._sdk.BadRequestError as exc:
+            error = exc
+        # Drop the options each error names (Groq names one per error), or all if it names
+        # none, until the request goes through. If it never does, they were not the cause.
+        kept = dict(optional)
+        while kept:
+            named = [k for k in kept if k in str(error)]
+            kept = {k: v for k, v in kept.items() if k not in named} if named else {}
+            try:
+                resp = self._send(kept, kwargs)
+            except self._sdk.BadRequestError as exc:
+                error = exc
+                continue
+            logger.warning(
+                "%s model %s rejected %s; sending requests without them from now on (%s)",
+                self.name, self.model, sorted(set(optional) - set(kept)), error,
+            )  # fmt: skip
+            self._optional = kept
+            return resp
+        raise error
+
+    def _create(self, **kwargs: Any) -> Any:
+        from tenacity import Retrying, retry_if_exception
+
+        def log_retry(state: Any) -> None:
+            exc = state.outcome.exception() if state.outcome else None
+            logger.warning("%s attempt %d failed (%s); retrying in %.1fs", self.name, state.attempt_number,
+                           type(exc).__name__, state.upcoming_sleep)  # fmt: skip
+
+        retrying = Retrying(
+            stop=self._stop(), wait=self._wait, retry=retry_if_exception(self._transient),
+            before_sleep=log_retry, reraise=True,
+        )  # fmt: skip
+        try:
+            return retrying(self._attempt, kwargs)
+        except self._sdk.APIError as exc:
+            raise LLMError(
+                f"{self.name} request failed ({type(exc).__name__}): {exc}", transient=self._transient(exc)
+            ) from exc
+        except TypeError as exc:
+            # SDK/parameter mismatch: surface as an LLM failure so the graph still terminates.
+            logger.exception("%s client rejected the request parameters", self.name)
+            raise LLMError(f"{self.name} client error: {exc}") from exc
+
+    def _guard_stream(self, resp: Any, deltas: Iterator[str]) -> Iterator[str]:
+        """Text deltas without reasoning blocks. Errors while reading (the SDKs do not wrap
+        transport errors raised mid-stream) become LLMError; the run's deadline stops it."""
+        import httpx
+
+        try:
+            for text in _drop_think(deltas):
+                if usage.time_left() == 0:  # each read waits at most the time that was left
+                    raise LLMError(f"{self.name}: time budget reached while streaming")
+                yield text
+        except (self._sdk.APIError, httpx.HTTPError) as exc:
+            raise LLMError(f"{self.name} stream failed ({type(exc).__name__}): {exc}", transient=True) from exc
+        finally:
+            close = getattr(resp, "close", None)
+            if callable(close):
+                close()
+
+    @staticmethod
+    def _first_message(resp: Any, name: str) -> Any:
+        if not getattr(resp, "choices", None):
+            raise LLMError(f"{name} returned no choices.")
+        return resp.choices[0].message
+
+    def _text(self, resp: Any) -> str:
+        text = strip_reasoning(self._first_message(resp, self.name).content or "")
+        if not text:
+            raise LLMError(f"{self.name} returned an empty completion.")
+        return text
+
+
 # ─────────────────────────────── Groq ─────────────────────────────────────────
 
 
-class GroqProvider:
+class GroqProvider(_HostedChatAPI):
     name = "groq"
 
-    def __init__(self, api_key: str, model: str, timeout: float = 60.0) -> None:
-        from groq import Groq
-
-        self.model = model
-        self._client = Groq(api_key=api_key, timeout=timeout, max_retries=2)
-
-    def _create(self, **kwargs: Any) -> Any:
+    def __init__(
+        self, api_key: str, model: str, timeout: float = 60.0,
+        reasoning_effort: str | None = None, reasoning_format: str | None = None,
+        max_retries: int = 2, retry_max_wait: float = 10.0,
+    ) -> None:  # fmt: skip
         import groq
 
-        try:
-            return self._client.chat.completions.create(model=self.model, **kwargs)
-        except groq.APIError as exc:
-            raise LLMError(f"Groq request failed ({type(exc).__name__}): {exc}") from exc
-        except TypeError as exc:
-            # SDK/parameter mismatch: surface as an LLM failure so the graph still terminates.
-            logger.exception("Groq client rejected the request parameters")
-            raise LLMError(f"Groq client error: {exc}") from exc
+        self.model = model
+        optional = {"reasoning_effort": reasoning_effort, "reasoning_format": reasoning_format}
+        client = groq.Groq(api_key=api_key, timeout=timeout, max_retries=0)
+        super().__init__(groq, client, optional, timeout, max_retries, retry_max_wait)
 
     @staticmethod
-    def _record(resp: Any) -> None:
-        u = getattr(resp, "usage", None)
+    def _record(u: Any) -> None:
         usage.record(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
 
     def complete(
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
         resp = self._create(messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature))
-        self._record(resp)
-        text = strip_reasoning(resp.choices[0].message.content or "") if resp.choices else ""
-        if not text:
-            raise LLMError("Groq returned an empty completion.")
-        return text
+        self._record(getattr(resp, "usage", None))
+        return self._text(resp)
 
     def stream(
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> Iterator[str]:
-        import groq
-
         resp = self._create(
             messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature), stream=True
         )
@@ -204,14 +375,11 @@ class GroqProvider:
                 # Groq reports token usage on the last chunk, under x_groq.usage.
                 x_groq = getattr(chunk, "x_groq", None)
                 if x_groq is not None and getattr(x_groq, "usage", None) is not None:
-                    self._record(x_groq)
+                    self._record(x_groq.usage)
                 if chunk.choices:
                     yield chunk.choices[0].delta.content or ""
 
-        try:
-            yield from _drop_think(deltas())
-        except groq.APIError as exc:
-            raise LLMError(f"Groq stream failed ({type(exc).__name__}): {exc}") from exc
+        yield from self._guard_stream(resp, deltas())
 
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
@@ -220,15 +388,15 @@ class GroqProvider:
             messages=list(messages), tools=list(tools), tool_choice="auto",
             max_tokens=int(max_tokens), temperature=float(temperature),
         )  # fmt: skip
-        self._record(resp)
-        msg = resp.choices[0].message
+        self._record(getattr(resp, "usage", None))
+        msg = self._first_message(resp, self.name)
         return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
 
 
 # ─────────────────────────── OpenAI-compatible ────────────────────────────────
 
 
-class OpenAICompatProvider:
+class OpenAICompatProvider(_HostedChatAPI):
     """Any endpoint that speaks the OpenAI chat-completions API with tool calling
     (Cerebras, Gemini, Mistral, OpenAI, …). Endpoint, model and reasoning effort
     come from settings; see ``Settings.compat_endpoint``."""
@@ -236,14 +404,14 @@ class OpenAICompatProvider:
     def __init__(
         self, name: str, base_url: str, api_key: str, model: str,
         reasoning_effort: str | None = None, timeout: float = 60.0,
-        max_retries: int = 2, rpm: int | None = None,
+        max_retries: int = 2, rpm: int | None = None, retry_max_wait: float = 10.0,
     ) -> None:  # fmt: skip
-        from openai import OpenAI
+        import openai
 
         self.name = name
         self.model = model
-        self._extra: dict[str, Any] = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
-        self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=max_retries)
+        client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=0)
+        super().__init__(openai, client, {"reasoning_effort": reasoning_effort}, timeout, max_retries, retry_max_wait)
         self._interval = 60.0 / rpm if rpm else 0.0
         self._next_at = 0.0
         self._pace_lock = threading.Lock()
@@ -255,21 +423,16 @@ class OpenAICompatProvider:
         with self._pace_lock:
             now = time.monotonic()
             wait = self._next_at - now
+            left = usage.time_left()
+            if left is not None and wait >= left:
+                raise LLMError(f"{self.name}: next request slot is after the time budget", transient=True)
             self._next_at = max(now, self._next_at) + self._interval
         if wait > 0:
             time.sleep(wait)
 
     def _create(self, **kwargs: Any) -> Any:
-        import openai
-
         self._pace()
-        try:
-            return self._client.chat.completions.create(model=self.model, **self._extra, **kwargs)
-        except openai.APIError as exc:
-            raise LLMError(f"{self.name} request failed ({type(exc).__name__}): {exc}") from exc
-        except TypeError as exc:
-            logger.exception("%s client rejected the request parameters", self.name)
-            raise LLMError(f"{self.name} client error: {exc}") from exc
+        return super()._create(**kwargs)
 
     @staticmethod
     def _record(u: Any) -> None:
@@ -280,17 +443,12 @@ class OpenAICompatProvider:
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
         resp = self._create(messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature))
-        self._record(resp.usage)
-        text = strip_reasoning(resp.choices[0].message.content or "") if resp.choices else ""
-        if not text:
-            raise LLMError(f"{self.name} returned an empty completion.")
-        return text
+        self._record(getattr(resp, "usage", None))
+        return self._text(resp)
 
     def stream(
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> Iterator[str]:
-        import openai
-
         resp = self._create(
             messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature),
             stream=True, stream_options={"include_usage": True},
@@ -308,9 +466,7 @@ class OpenAICompatProvider:
                     yield chunk.choices[0].delta.content or ""
 
         try:
-            yield from _drop_think(deltas())
-        except openai.APIError as exc:
-            raise LLMError(f"{self.name} stream failed ({type(exc).__name__}): {exc}") from exc
+            yield from self._guard_stream(resp, deltas())
         finally:
             self._record(final_usage[0])  # one call, even if the consumer stopped early
 
@@ -321,14 +477,13 @@ class OpenAICompatProvider:
             messages=list(messages), tools=list(tools), tool_choice="auto",
             max_tokens=int(max_tokens), temperature=float(temperature),
         )  # fmt: skip
-        self._record(resp.usage)
-        if not resp.choices:
-            raise LLMError(f"{self.name} returned no choices.")
-        msg = resp.choices[0].message
+        self._record(getattr(resp, "usage", None))
+        msg = self._first_message(resp, self.name)
         return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
 
 
 COMPAT_PROVIDERS = ("cerebras", "gemini", "mistral", "openai")
+FALLBACK_CHOICES = ("groq", *COMPAT_PROVIDERS, "local")
 
 
 # ─────────────────────────────── Local Qwen ───────────────────────────────────
@@ -340,7 +495,9 @@ class LocalQwenProvider:
 
     name = "local"
 
-    def __init__(self, model_dir: str, device: str, max_input_tokens: int = 8192) -> None:
+    def __init__(
+        self, model_dir: str, device: str, max_input_tokens: int = 8192, enable_thinking: bool = False
+    ) -> None:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -349,6 +506,7 @@ class LocalQwenProvider:
             raise FileNotFoundError(f"Local model directory not found: {model_dir}")
         self.device = device
         self.max_input_tokens = max_input_tokens
+        self.enable_thinking = enable_thinking
         self._lock = threading.Lock()  # generate() is not safe to run concurrently on one model
 
         logger.info("Loading local model from: %s", path)
@@ -368,9 +526,17 @@ class LocalQwenProvider:
     def _generate(self, chat: list[ChatMessage], max_tokens: int, temperature: float, **template_kw: Any) -> str:
         import torch
 
+        left = usage.time_left()
+        if left == 0:
+            raise LLMError("local: time budget reached")
         tok = self._tokenizer
-        prompt = tok.apply_chat_template(chat, tokenize=False, add_generation_prompt=True, **template_kw)
-        encoded = tok(prompt, return_tensors="pt")
+        try:
+            prompt = tok.apply_chat_template(
+                chat, tokenize=False, add_generation_prompt=True, enable_thinking=self.enable_thinking, **template_kw
+            )
+            encoded = tok(prompt, return_tensors="pt")
+        except (ValueError, TypeError, KeyError) as exc:  # template or tokenizer rejected the chat
+            raise LLMError(f"Local prompt could not be built: {exc}") from exc
         n = int(encoded["input_ids"].shape[-1])
         if n > self.max_input_tokens:
             raise LLMError(f"Prompt is {n} tokens; limit is {self.max_input_tokens}.")
@@ -379,6 +545,8 @@ class LocalQwenProvider:
                               "do_sample": temperature > 0.0}  # fmt: skip
         if temperature > 0.0:
             kw.update(temperature=float(temperature), top_p=0.9)
+        if left is not None:
+            kw["max_time"] = left  # transformers stops generating at this many seconds
         try:
             with self._lock, torch.inference_mode():
                 out = self._model.generate(**encoded, **kw)
@@ -476,21 +644,100 @@ def _field(text: str, labels: Sequence[str]) -> str:
     return ""
 
 
+# ─────────────────────────────── Fallback ─────────────────────────────────────
+
+
+class FallbackProvider:
+    """LLM_FALLBACK_PROVIDERS: when a provider fails, the next one in the chain answers.
+
+    A provider that failed transiently (outage, timeouts, rate limit) is skipped for
+    LLM_FALLBACK_COOLDOWN_S, so later requests don't each wait for it to fail again (a simple
+    circuit breaker); if every provider is resting, all are tried anyway. Nothing is retried
+    once the run is out of time. A stream fails over only before its first token: after that
+    the text is already on the user's screen, so the error is the caller's to handle.
+    """
+
+    def __init__(self, providers: Sequence[LLMProvider], cooldown_s: float) -> None:
+        self._providers = list(providers)
+        self._cooldown = cooldown_s
+        self._resting_until = [0.0] * len(self._providers)
+        self._lock = threading.Lock()
+        # Reported as the chain ("groq>cerebras"); the log says which one answered on failover.
+        self.name = ">".join(p.name for p in self._providers)
+
+    def _order(self) -> list[tuple[int, LLMProvider]]:
+        now = time.monotonic()
+        with self._lock:
+            ready = [(i, p) for i, p in enumerate(self._providers) if self._resting_until[i] <= now]
+        return ready or list(enumerate(self._providers))
+
+    def _failed(self, i: int, exc: LLMError, errors: list[str]) -> bool:
+        """Record a failure; True if the next provider should be tried."""
+        errors.append(f"{self._providers[i].name}: {exc}")
+        if exc.transient:
+            with self._lock:
+                self._resting_until[i] = time.monotonic() + self._cooldown
+        if usage.time_left() == 0:
+            return False
+        logger.warning("LLM provider %s failed (%s); trying the next one", self._providers[i].name, exc)
+        return True
+
+    def _first_success(self, call: Callable[[LLMProvider], T]) -> T:
+        errors: list[str] = []
+        for i, p in self._order():
+            try:
+                return call(p)
+            except LLMError as exc:
+                if not self._failed(i, exc, errors):
+                    break
+        raise LLMError("every LLM provider failed: " + " | ".join(errors), transient=True)
+
+    def complete(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> str:
+        return self._first_success(lambda p: p.complete(messages, max_tokens, temperature, task))
+
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn:
+        return self._first_success(lambda p: p.complete_with_tools(messages, tools, max_tokens, temperature))
+
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]:
+        errors: list[str] = []
+        for i, p in self._order():
+            deltas = iter(p.stream(messages, max_tokens, temperature, task))
+            try:
+                first = next(deltas, None)
+            except LLMError as exc:
+                if not self._failed(i, exc, errors):
+                    break
+                continue
+            if first is not None:
+                yield first
+                yield from deltas
+            return
+        raise LLMError("every LLM provider failed: " + " | ".join(errors), transient=True)
+
+
 # ─────────────────────────────── factory ──────────────────────────────────────
 
 _provider: LLMProvider | None = None
 _provider_lock = threading.Lock()
 
 
-def build_provider(config: Settings) -> LLMProvider:
-    choice = config.llm_provider
-    if choice == "mock":
-        return MockProvider()
-    if choice == "groq" or (choice == "auto" and config.groq_key):
+def _build_named(choice: str, config: Settings) -> LLMProvider:
+    """One configured provider by name; LLMError if its key or model is missing."""
+    if choice == "groq":
         if not config.groq_key:
             raise LLMError("LLM_PROVIDER=groq but GROQ_API_KEY is not set.")
         logger.info("LLM provider: Groq (%s)", config.groq_model)
-        return GroqProvider(config.groq_key, config.groq_model, config.groq_timeout)
+        return GroqProvider(
+            config.groq_key, config.groq_model, config.groq_timeout,
+            config.groq_reasoning_effort, config.groq_reasoning_format,
+            max_retries=config.llm_max_retries, retry_max_wait=config.llm_retry_max_wait_s,
+        )  # fmt: skip
     if choice in COMPAT_PROVIDERS:
         base_url, key, model, effort = config.compat_endpoint(choice)
         if not key:
@@ -500,12 +747,48 @@ def build_provider(config: Settings) -> LLMProvider:
         return OpenAICompatProvider(
             choice, base_url, key, model, effort, config.llm_timeout,
             max_retries=config.llm_max_retries, rpm=getattr(config, f"{choice}_rpm"),
+            retry_max_wait=config.llm_retry_max_wait_s,
         )  # fmt: skip
-    model_dir = config.local_qwen_model_dir.expanduser()
-    if choice == "local" or (choice == "auto" and model_dir.exists()):
-        return LocalQwenProvider(str(model_dir), config.device, config.max_input_tokens)
+    if choice == "local":
+        model_dir = config.local_qwen_model_dir.expanduser()
+        if not model_dir.exists():
+            raise LLMError(f"Local model directory not found: {model_dir}")
+        return LocalQwenProvider(str(model_dir), config.device, config.max_input_tokens, config.local_enable_thinking)
+    raise LLMError(f"Unknown LLM provider {choice!r}.")
+
+
+def _build_primary(config: Settings) -> LLMProvider:
+    choice = config.llm_provider
+    if choice == "mock":
+        return MockProvider()
+    if choice != "auto":
+        return _build_named(choice, config)
+    if config.groq_key:
+        return _build_named("groq", config)
+    if config.local_qwen_model_dir.expanduser().exists():
+        return _build_named("local", config)
     logger.warning("No GROQ_API_KEY and no local model found - using MOCK LLM provider.")
     return MockProvider()
+
+
+def build_provider(config: Settings) -> LLMProvider:
+    """The configured provider, wrapped with LLM_FALLBACK_PROVIDERS when any are usable.
+    A fallback without its key is skipped with a warning (startup does not fail)."""
+    primary = _build_primary(config)
+    if isinstance(primary, MockProvider):
+        return primary  # no credentials: stay on the labelled mock
+    chain = [primary]
+    for choice in config.fallback_provider_list:
+        if choice == primary.name:
+            continue
+        try:
+            chain.append(_build_named(choice, config))
+        except (LLMError, OSError, ValueError) as exc:  # missing key, model folder or bad model files
+            logger.warning("Fallback LLM provider %s is not usable: %s", choice, exc)
+    if len(chain) == 1:
+        return primary
+    logger.info("LLM fallback chain: %s", " > ".join(p.name for p in chain))
+    return FallbackProvider(chain, config.llm_fallback_cooldown_s)
 
 
 def get_provider(config: Settings | None = None) -> LLMProvider:
