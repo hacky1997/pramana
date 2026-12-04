@@ -11,6 +11,7 @@ import hashlib
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import chromadb
 from chromadb.api.types import Metadata
@@ -26,6 +27,40 @@ from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
 console = Console()
+
+
+class CorpusMismatchError(RuntimeError):
+    """The index holds a different corpus; ingesting would delete it."""
+
+
+def _corpus_tag(corpus_dir: Path) -> str:
+    """How a chunk records its corpus: the configured path, normalised but not resolved, so
+    the tag survives moving the repo (as chunk ids do)."""
+    return Path(corpus_dir).as_posix()
+
+
+def _check_same_corpus(collection: Any, corpus_tag: str, current_sources: set[str]) -> None:
+    """Refuse to ingest into an index built from a different corpus.
+
+    Ingest deletes every indexed chunk whose file is not in the current corpus, so pointing
+    CORPUS_DIR at another corpus with the same VECTOR_DB_DIR would silently wipe the index.
+    Chunks record their corpus (``corpus_dir``); chunks indexed before that field existed are
+    judged by overlap - if none of their files is in the current corpus, it is a different one.
+    """
+    metas = collection.get(include=["metadatas"])["metadatas"] or []
+    if not metas:
+        return
+    tags = {str(m["corpus_dir"]) for m in metas if m and m.get("corpus_dir")}
+    other = sorted(tags - {corpus_tag})
+    legacy_sources = {str(m.get("source")) for m in metas if m and not m.get("corpus_dir")}
+    legacy_disjoint = bool(legacy_sources) and not tags and not (legacy_sources & current_sources)
+    if other or legacy_disjoint:
+        built_from = repr(other[0]) if other else f"files like {sorted(legacy_sources)[0]!r}"
+        raise CorpusMismatchError(
+            f"The index in this VECTOR_DB_DIR was built from a different corpus ({built_from}), "
+            f"not {corpus_tag!r}; ingesting would delete its {len(metas)} chunks. Use a separate "
+            "VECTOR_DB_DIR for this corpus, or pass --force to replace the index."
+        )
 
 
 def compute_doc_id(filepath: str, chunk_index: int) -> str:
@@ -74,6 +109,10 @@ def run_ingest(
     summary_rows = []
 
     corpus_root = Path(config.corpus_dir).resolve()
+    corpus_tag = _corpus_tag(config.corpus_dir)
+    current_sources = {Path(f).resolve().relative_to(corpus_root).as_posix() for f in corpus_files}
+    if not force:
+        _check_same_corpus(collection, corpus_tag, current_sources)
 
     try:
         for filepath in corpus_files:
@@ -95,10 +134,9 @@ def run_ingest(
 
             # Everything currently indexed for this file (one query, not one per chunk).
             existing = collection.get(where={"source": rel}, include=["metadatas"])
-            existing_hash = {
-                cid: (meta or {}).get("content_hash")
-                for cid, meta in zip(existing["ids"], existing["metadatas"] or [], strict=True)
-            }
+            pairs = list(zip(existing["ids"], existing["metadatas"] or [], strict=True))
+            existing_hash = {cid: (meta or {}).get("content_hash") for cid, meta in pairs}
+            existing_tag = {cid: (meta or {}).get("corpus_dir") for cid, meta in pairs}
 
             ids: list[str] = []
             texts: list[str] = []
@@ -106,7 +144,8 @@ def run_ingest(
             for i, chunk in enumerate(chunks):
                 doc_id = compute_doc_id(rel, i)
                 h = _content_hash(chunk)
-                if not force and existing_hash.get(doc_id) == h:
+                # A chunk indexed before chunks recorded their corpus is re-written once to add it.
+                if not force and existing_hash.get(doc_id) == h and existing_tag.get(doc_id) == corpus_tag:
                     skipped += 1
                     continue
                 ids.append(doc_id)
@@ -120,6 +159,7 @@ def run_ingest(
                         "char_count": len(chunk),
                         "word_count": len(chunk.split()),
                         "content_hash": h,
+                        "corpus_dir": corpus_tag,
                     }
                 )
 
@@ -146,7 +186,6 @@ def run_ingest(
         sys.exit(0)
 
     # Files that were deleted or renamed since the last run: drop all their chunks.
-    current_sources = {Path(f).resolve().relative_to(corpus_root).as_posix() for f in corpus_files}
     indexed = collection.get(include=["metadatas"])
     orphans = [
         cid

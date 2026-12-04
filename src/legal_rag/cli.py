@@ -19,9 +19,12 @@ TEMPLATE_CHOICES = ["default_qa", "chain_of_thought_legal", "summarize_statute",
 
 
 def cmd_ingest(args: argparse.Namespace, settings: Settings) -> None:
-    from legal_rag.ingest.pipeline import run_ingest
+    from legal_rag.ingest.pipeline import CorpusMismatchError, run_ingest
 
-    run_ingest(settings, strategy=args.strategy, chunk_size=args.chunk_size, overlap=args.overlap, force=args.force)
+    try:
+        run_ingest(settings, strategy=args.strategy, chunk_size=args.chunk_size, overlap=args.overlap, force=args.force)
+    except CorpusMismatchError as exc:
+        raise SystemExit(f"ingest refused: {exc}") from exc
 
 
 def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
