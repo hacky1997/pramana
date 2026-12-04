@@ -42,12 +42,15 @@ def cited_numbers(text: str) -> list[int]:
 
 
 def check_citations(draft: str, n_evidence: int) -> str:
-    """Deterministic verdict: no_answer | no_citations | bad_citations | ok."""
-    if _NOT_FOUND_RE.search(draft):
-        return "no_answer"
+    """Deterministic verdict: no_answer | no_citations | bad_citations | ok.
+
+    A draft that cites anything is an answer, even if it also says part of the question is
+    "not found" - it goes through the citation and grounding checks like any other answer.
+    Only an uncited draft that says "not found" is a no-answer (and is shown as NOT_FOUND).
+    """
     nums = cited_numbers(draft)
     if not nums:
-        return "no_citations"
+        return "no_answer" if _NOT_FOUND_RE.search(draft) else "no_citations"
     if any(n < 1 or n > n_evidence for n in nums):
         return "bad_citations"
     return "ok"
@@ -135,7 +138,8 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
             text = UNVERIFIED_MSG if evidence else NOT_FOUND
             nums = list(range(1, min(len(evidence), 3) + 1))
         elif verdict == "no_answer":
-            text, nums = draft or NOT_FOUND, []
+            # Never show the draft itself: it carries no citations, so nothing in it was verified.
+            text, nums = NOT_FOUND, []
         else:
             text = draft
             style = state.get("answer_style") or "normal"

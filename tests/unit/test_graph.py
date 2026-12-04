@@ -111,6 +111,29 @@ def test_check_citations():
     assert check_citations("It is void.", 3) == "no_citations"
     assert check_citations("It is void [4].", 3) == "bad_citations"
     assert check_citations("It is void [2].", 3) == "ok"
+    # A cited answer that says part of the question isn't covered is still an answer to verify.
+    partial = "Notice is 30 days [1]. Penalties are not found in the provided documents."
+    assert check_citations(partial, 3) == "ok"
+    assert check_citations(partial.replace("[1]", "[4]"), 3) == "bad_citations"
+
+
+def test_partial_answer_is_verified_and_keeps_its_citations(config, collection, scripted):
+    partial = "Notice is 30 days [1]. Penalties are not found in the provided documents."
+    p = scripted(replies={"default_qa": partial, "agent_verifier": "SUPPORTED"})
+    final = _run(config, collection, "How can a party terminate the agreement?")
+    assert "agent_verifier" in p.calls  # the grounding check ran
+    assert final["verdict"] == "supported"
+    assert final["generation"] == partial
+    assert [c["n"] for c in final["citations"]] == [1]
+
+
+def test_not_found_phrase_cannot_smuggle_an_unchecked_claim(config, collection, scripted):
+    # Uncited claim + escape phrase: no verifier call, and the claim is never shown.
+    p = scripted(replies={"default_qa": "Termination is free. Anything else is not found in the provided context."})
+    final = _run(config, collection, "How can a party terminate the agreement?")
+    assert "agent_verifier" not in p.calls
+    assert final["verdict"] == "no_answer"
+    assert final["generation"] == NOT_FOUND and final["citations"] == []
 
 
 def test_uncited_answer_is_retried_then_reported_unverified(config, collection, scripted):
