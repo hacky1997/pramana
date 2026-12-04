@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from legal_rag.retrieval.store import open_collection
@@ -72,23 +74,45 @@ def test_ingesting_another_corpus_into_the_same_index_is_refused(tmp_path, monke
     assert {m["source"] for m in col.get(include=["metadatas"])["metadatas"]} == {"ipc/Section_302.txt"}
 
 
-def test_index_built_before_corpus_tags_is_guarded_and_then_tagged(tmp_path, monkeypatch):
-    ingest_mod, corpora = _setup(tmp_path, monkeypatch, "legacy_t")
-    ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)
-    col = open_collection(corpora["main"], EMB)
-    # Simulate an index from before chunks recorded their corpus: rebuild the rows without the tag.
-    rows = col.get(include=["metadatas", "documents", "embeddings"])
-    legacy = [{k: v for k, v in m.items() if k != "corpus_dir"} for m in rows["metadatas"]]
-    col.delete(ids=rows["ids"])
-    col.add(ids=rows["ids"], documents=rows["documents"], embeddings=rows["embeddings"], metadatas=legacy)
-    assert not any("corpus_dir" in m for m in col.get(include=["metadatas"])["metadatas"])
+def test_index_built_before_the_corpus_was_recorded_is_guarded_and_then_recorded(tmp_path, monkeypatch):
+    _, corpora = _setup(tmp_path, monkeypatch, "legacy_t")
+    import legal_rag.ingest.pipeline as ingest_mod
 
-    with pytest.raises(ingest_mod.CorpusMismatchError):
+    # An index from before ingest recorded its corpus: chunks only, no corpus in the collection metadata.
+    col = open_collection(corpora["main"], EMB)
+    col.add(ids=["x"], documents=["main0 main1"], embeddings=[EMB.embed_query("main0").tolist()],
+            metadatas=[{"source": "contract.txt", "chunk_index": 0}])  # fmt: skip
+    assert "corpus_dir" not in (col.metadata or {})
+
+    with pytest.raises(ingest_mod.CorpusMismatchError, match=r"files like 'contract\.txt'"):
         ingest_mod.run_ingest(corpora["other"], strategy="fixed", chunk_size=100, overlap=0)
 
-    ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)  # same corpus: allowed
-    metas = col.get(include=["metadatas"])["metadatas"]
-    assert {m["corpus_dir"] for m in metas} == {(tmp_path / "main").as_posix()}
+    ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)  # same files: allowed
+    meta = open_collection(corpora["main"], EMB).metadata
+    assert meta["corpus_dir"] == (tmp_path / "main").as_posix()
+    assert meta["embedding_model"] == EMB.model_name  # the existing collection metadata is kept
+
+
+def test_same_corpus_written_as_a_relative_or_absolute_path_is_accepted(tmp_path, monkeypatch):
+    ingest_mod, corpora = _setup(tmp_path, monkeypatch, "paths_t")
+    monkeypatch.chdir(tmp_path)
+    relative = corpora["main"].model_copy(update={"corpus_dir": Path("main")})
+    ingest_mod.run_ingest(relative, strategy="fixed", chunk_size=100, overlap=0)
+    n = open_collection(relative, EMB).count()
+    ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)  # absolute: same folder
+    assert open_collection(relative, EMB).count() == n
+
+
+def test_moved_repo_keeps_its_index(tmp_path, monkeypatch):
+    """Same configured relative path, different absolute location (the repo was moved)."""
+    ingest_mod, corpora = _setup(tmp_path, monkeypatch, "moved_t")
+    monkeypatch.chdir(tmp_path)
+    relative = corpora["main"].model_copy(update={"corpus_dir": Path("main")})
+    ingest_mod.run_ingest(relative, strategy="fixed", chunk_size=100, overlap=0)
+    col = open_collection(relative, EMB)
+    meta = {k: v for k, v in col.metadata.items() if not k.startswith("hnsw:")}
+    col.modify(metadata={**meta, "corpus_path": "/old/checkout/main"})  # as recorded before the move
+    ingest_mod.run_ingest(relative, strategy="fixed", chunk_size=100, overlap=0)
 
 
 def test_cli_reports_refusal_without_traceback(tmp_path, monkeypatch):

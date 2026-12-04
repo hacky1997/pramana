@@ -33,34 +33,45 @@ class CorpusMismatchError(RuntimeError):
     """The index holds a different corpus; ingesting would delete it."""
 
 
-def _corpus_tag(corpus_dir: Path) -> str:
-    """How a chunk records its corpus: the configured path, normalised but not resolved, so
-    the tag survives moving the repo (as chunk ids do)."""
-    return Path(corpus_dir).as_posix()
+def _corpus_identity(corpus_dir: Path) -> dict[str, str]:
+    """How an index records its corpus: the path as configured (survives moving the repo,
+    like chunk ids) and as resolved (matches the same folder written another way)."""
+    return {"corpus_dir": Path(corpus_dir).as_posix(), "corpus_path": Path(corpus_dir).resolve().as_posix()}
 
 
-def _check_same_corpus(collection: Any, corpus_tag: str, current_sources: set[str]) -> None:
+def _check_same_corpus(collection: Any, identity: dict[str, str], current_sources: set[str]) -> None:
     """Refuse to ingest into an index built from a different corpus.
 
     Ingest deletes every indexed chunk whose file is not in the current corpus, so pointing
     CORPUS_DIR at another corpus with the same VECTOR_DB_DIR would silently wipe the index.
-    Chunks record their corpus (``corpus_dir``); chunks indexed before that field existed are
-    judged by overlap - if none of their files is in the current corpus, it is a different one.
+    The corpus is recorded in the collection's metadata (one lookup). An index built before
+    that is judged once by its files: if none is in the current corpus, it is a different one.
     """
-    metas = collection.get(include=["metadatas"])["metadatas"] or []
-    if not metas:
+    meta = collection.metadata or {}
+    if meta.get("corpus_dir") or meta.get("corpus_path"):
+        if meta.get("corpus_dir") == identity["corpus_dir"] or meta.get("corpus_path") == identity["corpus_path"]:
+            return
+        built_from = repr(meta.get("corpus_path") or meta.get("corpus_dir"))
+    else:
+        if collection.count() == 0:
+            return
+        sources = {str(m.get("source")) for m in collection.get(include=["metadatas"])["metadatas"] or [] if m}
+        if sources & current_sources:
+            return
+        built_from = f"files like {sorted(sources)[0]!r}"
+    raise CorpusMismatchError(
+        f"The index in this VECTOR_DB_DIR was built from a different corpus ({built_from}), "
+        f"not {identity['corpus_dir']!r}; ingesting would delete its {collection.count()} chunks. Use a separate "
+        "VECTOR_DB_DIR for this corpus, or pass --force to replace the index."
+    )
+
+
+def _record_corpus(collection: Any, identity: dict[str, str]) -> None:
+    # Chroma refuses metadata that restates the distance function ("hnsw:*"); it is kept anyway.
+    meta = {k: v for k, v in (collection.metadata or {}).items() if not k.startswith("hnsw:")}
+    if all(meta.get(k) == v for k, v in identity.items()):
         return
-    tags = {str(m["corpus_dir"]) for m in metas if m and m.get("corpus_dir")}
-    other = sorted(tags - {corpus_tag})
-    legacy_sources = {str(m.get("source")) for m in metas if m and not m.get("corpus_dir")}
-    legacy_disjoint = bool(legacy_sources) and not tags and not (legacy_sources & current_sources)
-    if other or legacy_disjoint:
-        built_from = repr(other[0]) if other else f"files like {sorted(legacy_sources)[0]!r}"
-        raise CorpusMismatchError(
-            f"The index in this VECTOR_DB_DIR was built from a different corpus ({built_from}), "
-            f"not {corpus_tag!r}; ingesting would delete its {len(metas)} chunks. Use a separate "
-            "VECTOR_DB_DIR for this corpus, or pass --force to replace the index."
-        )
+    collection.modify(metadata={**meta, **identity})
 
 
 def compute_doc_id(filepath: str, chunk_index: int) -> str:
@@ -109,10 +120,11 @@ def run_ingest(
     summary_rows = []
 
     corpus_root = Path(config.corpus_dir).resolve()
-    corpus_tag = _corpus_tag(config.corpus_dir)
+    identity = _corpus_identity(config.corpus_dir)
     current_sources = {Path(f).resolve().relative_to(corpus_root).as_posix() for f in corpus_files}
     if not force:
-        _check_same_corpus(collection, corpus_tag, current_sources)
+        _check_same_corpus(collection, identity, current_sources)
+    _record_corpus(collection, identity)
 
     try:
         for filepath in corpus_files:
@@ -136,7 +148,6 @@ def run_ingest(
             existing = collection.get(where={"source": rel}, include=["metadatas"])
             pairs = list(zip(existing["ids"], existing["metadatas"] or [], strict=True))
             existing_hash = {cid: (meta or {}).get("content_hash") for cid, meta in pairs}
-            existing_tag = {cid: (meta or {}).get("corpus_dir") for cid, meta in pairs}
 
             ids: list[str] = []
             texts: list[str] = []
@@ -144,8 +155,7 @@ def run_ingest(
             for i, chunk in enumerate(chunks):
                 doc_id = compute_doc_id(rel, i)
                 h = _content_hash(chunk)
-                # A chunk indexed before chunks recorded their corpus is re-written once to add it.
-                if not force and existing_hash.get(doc_id) == h and existing_tag.get(doc_id) == corpus_tag:
+                if not force and existing_hash.get(doc_id) == h:
                     skipped += 1
                     continue
                 ids.append(doc_id)
@@ -159,7 +169,6 @@ def run_ingest(
                         "char_count": len(chunk),
                         "word_count": len(chunk.split()),
                         "content_hash": h,
-                        "corpus_dir": corpus_tag,
                     }
                 )
 
