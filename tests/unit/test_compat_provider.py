@@ -92,6 +92,25 @@ def test_stream_drops_think_blocks_and_records_final_usage():
     assert fake.calls[0]["stream_options"] == {"include_usage": True}
 
 
+@pytest.mark.parametrize(
+    "deltas,expected",
+    [
+        (["<think>plan</think>The answer is [1]."], "The answer is [1]."),  # both tags in one delta
+        (["Hi <think>x", "y</think> there"], "Hi  there"),  # text before the tag is kept
+        (["<thi", "nk>secret</think>ok"], "ok"),  # opening tag split across deltas
+        (["<think>a</th", "ink>ok"], "ok"),  # closing tag split across deltas
+        (["a<think>1</think>b<think>2</think>c"], "abc"),  # several blocks
+        (["x <", "b> y"], "x <b> y"),  # a held-back '<' that isn't a tag is released
+        (["ends with <"], "ends with <"),
+        (["<think>never closed"], ""),
+    ],
+)
+def test_drop_think_handles_tags_anywhere(deltas, expected):
+    from legal_rag.llm.providers import _drop_think
+
+    assert "".join(_drop_think(iter(deltas))) == expected
+
+
 @pytest.mark.parametrize("name,env", [("cerebras", "CEREBRAS_API_KEY"), ("gemini", "GOOGLE_API_KEY")])
 def test_build_provider_requires_key(name, env):
     with pytest.raises(LLMError, match=env):

@@ -89,18 +89,49 @@ def strip_reasoning(text: str) -> str:
     return text.strip()
 
 
+_OPEN, _CLOSE = "<think>", "</think>"
+
+
+def _partial_tag_len(text: str, tag: str) -> int:
+    """Length of the longest proper prefix of ``tag`` that ``text`` ends with."""
+    for n in range(min(len(tag) - 1, len(text)), 0, -1):
+        if text.endswith(tag[:n]):
+            return n
+    return 0
+
+
 def _drop_think(deltas: Iterator[str]) -> Iterator[str]:
-    """Drop inline <think>…</think> blocks from a stream of text deltas."""
-    in_think = False
+    """Drop inline <think>…</think> blocks from a stream of text deltas.
+
+    Tags may arrive anywhere: several in one delta, or split across deltas ("<thi", "nk>").
+    Text outside the blocks is passed through unchanged; only a possible partial tag at the
+    end of a delta is held back until the next delta shows what it is.
+    """
+    buf, in_think = "", False
     for delta in deltas:
-        if "<think>" in delta:
-            in_think, delta = True, delta.split("<think>")[0]
-        if in_think:
-            if "</think>" not in delta:
-                continue
-            in_think, delta = False, delta.split("</think>", 1)[1]
-        if delta:
-            yield delta
+        buf += delta
+        out: list[str] = []
+        while buf:
+            if in_think:
+                i = buf.find(_CLOSE)
+                if i < 0:
+                    buf = buf[len(buf) - _partial_tag_len(buf, _CLOSE) :]
+                    break
+                buf, in_think = buf[i + len(_CLOSE) :], False
+            else:
+                i = buf.find(_OPEN)
+                if i < 0:
+                    keep = _partial_tag_len(buf, _OPEN)
+                    out.append(buf[: len(buf) - keep])
+                    buf = buf[len(buf) - keep :]
+                    break
+                out.append(buf[:i])
+                buf, in_think = buf[i + len(_OPEN) :], True
+        text = "".join(out)
+        if text:
+            yield text
+    if buf and not in_think:
+        yield buf  # a held-back fragment that turned out not to be a tag
 
 
 def _to_chat(messages: Sequence[Message]) -> list[ChatMessage]:
