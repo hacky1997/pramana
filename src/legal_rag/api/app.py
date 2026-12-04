@@ -14,6 +14,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from legal_rag.api.admin import UPLOAD_PATH
+from legal_rag.api.admin import router as admin_router
 from legal_rag.api.auth import principal
 from legal_rag.api.bodylimit import BodyLimitMiddleware
 from legal_rag.api.ratelimit import TokenBucket
@@ -55,7 +57,8 @@ if _S.cors_origins.strip():
     )
 
 # Added before request_context, so it runs inside it: a 413 still gets the request id and headers.
-app.add_middleware(BodyLimitMiddleware, max_bytes=_S.max_body_bytes)
+app.add_middleware(BodyLimitMiddleware, max_bytes=_S.max_body_bytes, path_limits={UPLOAD_PATH: _S.max_upload_bytes})
+app.include_router(admin_router)
 
 
 @app.middleware("http")

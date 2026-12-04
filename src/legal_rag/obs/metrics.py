@@ -27,6 +27,9 @@ TOKENS = Counter("rag_tokens_total", "LLM tokens", ["kind"], registry=REGISTRY)
 TOOL_CALLS = Counter("rag_tool_calls_total", "Agent tool calls", ["tool"], registry=REGISTRY)
 BUDGET_STOPS = Counter("rag_budget_stops_total", "Runs cut short by a budget", registry=REGISTRY)
 ERRORS = Counter("rag_errors_total", "Runs that recorded an LLM/tool error", registry=REGISTRY)
+UPLOADS = Counter("rag_uploads_total", "Document uploads", ["outcome"], registry=REGISTRY)
+INGEST_JOBS = Counter("rag_ingest_jobs_total", "Admin ingest jobs finished", ["kind", "status"], registry=REGISTRY)
+INGEST_SECONDS = Histogram("rag_ingest_job_seconds", "Admin ingest job duration", ["kind"], registry=REGISTRY)
 HTTP_REJECTS = Counter("rag_http_rejects_total", "Requests rejected", ["reason"], registry=REGISTRY)
 
 

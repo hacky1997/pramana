@@ -7,6 +7,7 @@ services:
       - "8080:8080"
     environment:
       MAX_BODY_BYTES: ${MAX_BODY_BYTES:-16384}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-20000000}
     volumes:
       - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
     depends_on:
@@ -28,12 +29,15 @@ services:
       CORPUS_DIR: /app/corpus
       AUTO_INGEST: "true"
       MAX_BODY_BYTES: ${MAX_BODY_BYTES:-16384}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-20000000}
       # Trust X-Forwarded-For from any peer: safe only because this container publishes no
       # port, so the proxy above is the only thing that can reach it.
       FORWARDED_ALLOW_IPS: "*"
     volumes:
       - data:/data
-      - ./data/corpus:/app/corpus:ro
+      # Writable: documents uploaded through the admin API (ADMIN_API_KEYS) are stored in
+      # data/corpus/uploads on the host, with the rest of the corpus (the source of truth).
+      - ./data/corpus:/app/corpus
     restart: unless-stopped
 
 volumes:

@@ -138,3 +138,36 @@ def test_metrics_endpoint(api):
     client, _ = api
     body = client.get("/metrics").text
     assert "rag_requests_total" in body and "rag_http_rejects_total" in body
+
+
+def test_only_the_upload_path_gets_the_larger_body_limit():
+    import asyncio
+
+    from legal_rag.api.bodylimit import BodyLimitMiddleware
+
+    seen: list[str] = []
+
+    async def app(scope, receive, send):
+        seen.append(scope["path"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = BodyLimitMiddleware(app, max_bytes=100, path_limits={"/admin/documents": 10_000})
+
+    def status(path: str, size: int) -> int:
+        sent: list[dict] = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"x" * size, "more_body": False}
+
+        async def send(msg):
+            sent.append(msg)
+
+        scope = {"type": "http", "path": path, "headers": [(b"content-length", str(size).encode())]}
+        asyncio.run(mw(scope, receive, send))
+        return sent[0]["status"]
+
+    assert status("/admin/documents", 5_000) == 200
+    assert status("/chat", 5_000) == 413
+    assert status("/admin/documents/x", 5_000) == 413  # exact path only
+    assert status("/admin/documents", 20_000) == 413

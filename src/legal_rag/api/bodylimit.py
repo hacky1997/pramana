@@ -23,17 +23,20 @@ class BodyLimitMiddleware:
     then replayed to the app; that buffer is bounded by ``max_bytes``.
     """
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, path_limits: dict[str, int] | None = None) -> None:
+        """``path_limits``: exact paths with their own limit (document upload)."""
         self.app = app
         self.max_bytes = max_bytes
+        self.path_limits = dict(path_limits or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        limit = self.path_limits.get(scope.get("path", ""), self.max_bytes)
         length = next((v.decode("latin-1") for k, v in scope["headers"] if k.lower() == b"content-length"), None)
         if length is not None:
-            if not length.isdigit() or int(length) > self.max_bytes:
+            if not length.isdigit() or int(length) > limit:
                 await self._reject(send)
                 return
             await self.app(scope, receive, send)
@@ -47,7 +50,7 @@ class BodyLimitMiddleware:
             if message["type"] != "http.request":
                 break  # client went away; let the app see the disconnect
             size += len(message.get("body", b""))
-            if size > self.max_bytes:
+            if size > limit:
                 await self._reject(send)
                 return
             if not message.get("more_body", False):

@@ -203,8 +203,11 @@ def test_chunks_indexed_before_doc_hashes_get_one_so_the_next_run_skips_the_file
     ingest.run_ingest(cfg, show_table=False)
     name, fingerprint = resolve_index(cfg)
     col = open_collection(cfg, EMB, name, fingerprint)
-    got = col.get(include=["metadatas"])
-    col.update(ids=got["ids"], metadatas=[{k: v for k, v in m.items() if k != "doc_hash"} for m in got["metadatas"]])
+    got = col.get(include=["metadatas", "documents", "embeddings"])
+    col.delete(ids=got["ids"])  # re-add as an older ingest wrote them: no doc_hash (update would merge it back)
+    col.add(ids=got["ids"], documents=got["documents"], embeddings=got["embeddings"],
+            metadatas=[{k: v for k, v in m.items() if k != "doc_hash"} for m in got["metadatas"]])  # fmt: skip
+    assert not any("doc_hash" in m for m in col.get(include=["metadatas"])["metadatas"])
 
     ingest.run_ingest(cfg, show_table=False)  # reads the file once, embeds nothing, records the hash
     assert all("doc_hash" in m for m in col.get(include=["metadatas"])["metadatas"])

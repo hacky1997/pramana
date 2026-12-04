@@ -190,6 +190,15 @@ class Settings(BaseSettings):
     api_keys: SecretStr = SecretStr(
         ""
     )  # comma-separated; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+    # Admin API (document upload/delete, index reload). Off unless keys are set (routes answer
+    # 404): a default clone exposes nothing. Separate from API_KEYS: a chat key cannot upload.
+    admin_api_keys: SecretStr = SecretStr("")
+    # Uploads are capped separately from MAX_BODY_BYTES (which stays small for chat requests).
+    max_upload_bytes: int = Field(20_000_000, ge=1024, le=500_000_000)
+    ingest_queue_size: int = Field(32, ge=1, le=10_000)  # pending upload/delete jobs before 503
+    ingest_job_history: int = Field(200, ge=1, le=100_000)  # finished jobs kept for GET /admin/jobs
+    # How long an upload job waits for another writer (a CLI ingest or build) before failing.
+    ingest_lock_wait_s: float = Field(120.0, ge=0.0, le=3600.0)
     # DECISION: in-memory token bucket - correct for one instance; use Redis if you scale out.
     rate_limit_per_min: int = Field(20, ge=1)
     rate_limit_burst: int = Field(5, ge=1)
@@ -227,6 +236,10 @@ class Settings(BaseSettings):
     @property
     def fallback_provider_list(self) -> list[str]:
         return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+
+    @property
+    def admin_key_list(self) -> list[str]:
+        return [k.strip() for k in self.admin_api_keys.get_secret_value().split(",") if k.strip()]
 
     @property
     def api_key_list(self) -> list[str]:

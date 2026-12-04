@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from legal_rag.agent.graph import create_agentic_rag_graph, run_query, stream_query
@@ -127,9 +127,14 @@ class RAGService:
 
         if self._loaded is None or self.config is None:
             raise RuntimeError("RAG Service is not initialized yet.")
-        mtime = IndexRegistry(self.config.vector_db_dir).mtime()
+        registry = IndexRegistry(self.config.vector_db_dir)
+        mtime = registry.mtime()
         if mtime != self._loaded.registry_mtime and mtime != self._failed_mtime:
-            self.reload()
+            if registry.active() in (None, self._loaded.index_name):
+                # Same version, other bookkeeping (chunk counts after an upload): nothing to load.
+                self._loaded = replace(self._loaded, registry_mtime=mtime)
+            else:
+                self.reload()
         return self._loaded
 
     # Read-only views used by the routes.

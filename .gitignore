@@ -23,3 +23,6 @@ logs/
 # external datasets (licence: download locally, never commit)
 /data/external/
 /evals/datasets/external/
+
+# documents added through the admin upload API (stored with the corpus, not committed)
+/data/corpus/uploads/
