@@ -113,6 +113,10 @@ legal-rag index gc --keep 2                                           # delete o
   switches in one atomic write.
 - A running server notices the switch on its next request and loads the new version in
   the background, serving the old one until it is ready.
+- The gate for a promote is strict: no retrieval metric may drop (`INDEX_PROMOTE_TOLERANCE`,
+  default 0). Both evals run on one machine and dataset, so the 0.05 CI allowance in
+  `evals/gate.py` does not apply. On the 44-item set, `bge-base-en-v1.5` scored hit@5 0.886
+  against `bge-small`'s 0.932 and was refused.
 - `--skip-eval --reason "…"` promotes without the gate; the reason is recorded.
 - Building a version embeds the whole corpus again: plan for the time and the disk space of
   a second index.

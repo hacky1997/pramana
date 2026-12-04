@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     device: str = "auto"
     # Index versions kept besides the active one (for rollback) by `legal-rag index gc`.
     index_keep_versions: int = Field(2, ge=0, le=20)
+    # How much any retrieval metric may drop when promoting an index version (0 = must not be
+    # worse). Both evals run on one machine and dataset, so evals/gate.py's CI allowance (0.05,
+    # for float differences between machines) does not apply: on 44 items it would let two
+    # questions' worth of regression through (seen with bge-base vs bge-small, 2026-12-04).
+    index_promote_tolerance: float = Field(0.0, ge=0.0, le=0.5)
 
     # ── LLM ───────────────────────────────────────────────────────────────
     # DECISION: "auto" = Groq if GROQ_API_KEY is set, else the local model if its

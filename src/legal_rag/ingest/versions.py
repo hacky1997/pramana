@@ -74,27 +74,29 @@ def evaluate(config: Settings, name: str, dataset: str = "evals/datasets/derived
     return record
 
 
-def _gate(registry: IndexRegistry, name: str, active: str) -> list[str]:
-    """Quality-gate failures of ``name`` against ``active`` (empty list = pass)."""
-    try:
-        from evals.gate import compare
-    except ImportError as exc:
-        raise IndexConfigError("The quality gate needs the evals package: run from the repository root.") from exc
+def _gate(registry: IndexRegistry, name: str, active: str, tolerance: float) -> list[str]:
+    """Quality-gate failures of ``name`` against ``active`` (empty list = pass).
 
+    Runs the evals' own gate (`python -m evals.gate RUN --baseline BASE`) in a subprocess, like
+    `index eval`: the evals package lives in the repository, not in the installed app."""
     new, old = registry.get(name).get("eval"), registry.get(active).get("eval")
     if not new:
         raise IndexConfigError(f"{name} has no eval yet: run `legal-rag index eval {name}`.")
     if not old:
         raise IndexConfigError(f"The active index {active} has no eval to compare with: "
                                f"run `legal-rag index eval {active}`.")  # fmt: skip
-    runs = []
     for record in (new, old):
-        path = Path(record["path"])
-        if not path.exists():
-            raise IndexConfigError(f"Eval result {path} is missing: run the eval again.")
-        runs.append(json.loads(path.read_text(encoding="utf-8")))
-    failures: list[str] = compare(runs[0], runs[1])
-    return failures
+        if not Path(record["path"]).exists():
+            raise IndexConfigError(f"Eval result {record['path']} is missing: run the eval again.")
+    cmd = [sys.executable, "-m", "evals.gate", new["path"], "--baseline", old["path"], "--tolerance", str(tolerance)]
+    # No shell, our own interpreter; the paths are the eval files this module wrote.
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    out = (proc.stdout + proc.stderr).strip()
+    if proc.returncode == 0:
+        return []
+    if "QUALITY GATE FAILED" not in out:
+        raise IndexConfigError(f"The quality gate could not run (run from the repository root): {out[-300:]}")
+    return [line.strip() for line in out.splitlines() if line.startswith("  ")] or [out]
 
 
 def promote(config: Settings, name: str, *, skip_eval_reason: str | None = None, wait_s: float = 0.0) -> str | None:
@@ -109,7 +111,7 @@ def promote(config: Settings, name: str, *, skip_eval_reason: str | None = None,
         if version["status"] not in {"ready", "retired"}:
             raise IndexConfigError(f"{name} is {version['status']!r}; finish it with `legal-rag index build`.")
         if active and not skip_eval_reason:
-            failures = _gate(registry, name, active)
+            failures = _gate(registry, name, active, config.index_promote_tolerance)
             if failures:
                 raise IndexConfigError(f"{name} regresses against {active}; not promoted:\n  " + "\n  ".join(failures))
         # Catch up with documents added or changed since the build (the corpus is the source of truth).

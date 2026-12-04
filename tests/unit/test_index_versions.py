@@ -203,3 +203,25 @@ def test_cli_index_commands(live, capsys, monkeypatch):
         cmd_index(argparse.Namespace(action="promote", name=new, skip_eval=True, reason=None), new_cfg)
     with pytest.raises(SystemExit, match="index promote refused"):
         cmd_index(argparse.Namespace(action="promote", name=new, skip_eval=False, reason=None), new_cfg)
+
+
+def test_gate_outside_the_repository_says_where_to_run_it(live, monkeypatch, tmp_path):
+    """The gate runs the evals package as `python -m evals.gate`, which lives in the repository."""
+    old_cfg, new_cfg, old, new = live
+    _fake_eval(old_cfg, old, 0.90)
+    _fake_eval(new_cfg, new, 0.92)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(IndexConfigError, match="repository root"):
+        versions.promote(new_cfg, new)
+
+
+def test_a_small_drop_within_the_ci_allowance_still_blocks_promotion(live):
+    """0.93 -> 0.89 is inside evals/gate.py's 0.05 CI allowance, but a promote compares runs from
+    one machine: any drop is a real regression (the bge-base case seen live)."""
+    old_cfg, new_cfg, old, new = live
+    _fake_eval(old_cfg, old, 0.9318)
+    _fake_eval(new_cfg, new, 0.8864)
+    with pytest.raises(IndexConfigError, match="regresses"):
+        versions.promote(new_cfg, new)
+    lenient = new_cfg.model_copy(update={"index_promote_tolerance": 0.05})
+    assert versions.promote(lenient, new) == old  # an explicit allowance, if the team chooses one

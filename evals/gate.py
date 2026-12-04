@@ -39,8 +39,9 @@ def baseline_path(result: dict[str, Any]) -> Path:
     return Path("evals/results") / f"baseline-{m['mode']}-{m['settings']['retriever']}{subset}.json"
 
 
-def compare(run: dict[str, Any], base: dict[str, Any]) -> list[str]:
-    """Return human-readable failures (empty list = pass)."""
+def compare(run: dict[str, Any], base: dict[str, Any], tolerance: float | None = None) -> list[str]:
+    """Return human-readable failures (empty list = pass). ``tolerance`` replaces every
+    metric's allowance (index promotion: both runs on one machine, so no CI noise to allow for)."""
     rm, bm = run["meta"], base["meta"]
     if not rm.get("valid", True):
         return [f"invalid run: {rm.get('invalid_reason', 'provider errors')}"]
@@ -53,6 +54,7 @@ def compare(run: dict[str, Any], base: dict[str, Any]) -> list[str]:
     failures = []
     r_sum, b_sum = run["summary"]["overall"], base["summary"]["overall"]
     for metric, (higher_better, tol) in TOLERANCES.items():
+        tol = tol if tolerance is None else tolerance
         if metric not in r_sum or metric not in b_sum:
             continue
         delta = r_sum[metric] - b_sum[metric]
@@ -67,6 +69,7 @@ def main() -> None:
     ap.add_argument("run")
     ap.add_argument("--baseline", default=None)
     ap.add_argument("--promote", action="store_true")
+    ap.add_argument("--tolerance", type=float, default=None, help="one allowance for all metrics")
     args = ap.parse_args()
 
     run = json.loads(Path(args.run).read_text(encoding="utf-8"))
@@ -83,7 +86,7 @@ def main() -> None:
 
     if not base_path.exists():
         sys.exit(f"no baseline at {base_path}; create one with --promote")
-    failures = compare(run, json.loads(base_path.read_text(encoding="utf-8")))
+    failures = compare(run, json.loads(base_path.read_text(encoding="utf-8")), args.tolerance)
     if failures:
         print("QUALITY GATE FAILED:\n  " + "\n  ".join(failures))
         sys.exit(1)
