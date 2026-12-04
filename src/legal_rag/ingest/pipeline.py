@@ -1,8 +1,15 @@
 """
-Ingestion pipeline: read corpus files, chunk, embed, upsert into Chroma.
+Ingestion pipeline: read corpus files, chunk, embed, upsert into an index version.
 
-Idempotent: unchanged chunks are skipped by content hash; chunks left over from
-an earlier, longer chunking of a file are deleted. Run via `legal-rag ingest`.
+Idempotent: a file whose bytes are unchanged is skipped without being read; within a
+changed file, unchanged chunks are skipped by content hash, and chunks left over from an
+earlier, longer chunking are deleted. Files gone from the corpus lose their chunks.
+
+Writes go to one index version (retrieval/registry.py) under the writer lock: by default
+the active one; a fresh install's first ingest creates and activates it. Settings that
+describe a different index (another embedding model or chunking) are refused here: that is
+a new version, built with `legal-rag index build` and switched with `index promote`.
+Run via `legal-rag ingest`.
 """
 
 from __future__ import annotations
@@ -10,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import sys
 import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +31,8 @@ from legal_rag.ingest.chunking import get_chunker
 from legal_rag.ingest.readers import list_corpus_files, read_file
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import load_embedder
-from legal_rag.retrieval.store import collection_name, open_collection
+from legal_rag.retrieval.registry import IndexConfigError, IndexRegistry, index_fingerprint, version_name
+from legal_rag.retrieval.store import open_collection, resolve_index
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -84,6 +94,136 @@ def _content_hash(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
+def _file_hash(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+@dataclass
+class FileResult:
+    source: str
+    ingested: int = 0
+    skipped: int = 0
+    removed: int = 0
+    status: str = "ok"
+
+    def row(self, elapsed: float) -> tuple[str, int, int, int, str]:
+        return (self.source, self.ingested, self.skipped, self.removed, self.status if self.status != "ok" else
+                f"{elapsed:.2f}s")  # fmt: skip
+
+
+def ingest_file(
+    collection: Any, embedder: Any, path: str | Path, rel: str, *, strategy: str, chunk_size: int, overlap: int,
+    force: bool = False, provenance: dict[str, str] | None = None,
+) -> FileResult:  # fmt: skip
+    """Index one file as ``rel`` (its corpus-relative path). Never raises for a bad file:
+    a read failure is reported in the result and the file's existing chunks are kept."""
+    result = FileResult(rel)
+    doc_hash = _file_hash(path)
+    existing = collection.get(where={"source": rel}, include=["metadatas"])
+    pairs = list(zip(existing["ids"], existing["metadatas"] or [], strict=True))
+    if not force and pairs and all((m or {}).get("doc_hash") == doc_hash for _, m in pairs):
+        result.skipped, result.status = len(pairs), "unchanged"
+        return result  # same bytes, same index settings: nothing to read, chunk or embed
+
+    try:
+        text = read_file(str(path))
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.error("Failed to read %s: %s", rel, exc)
+        result.status = "READ ERROR"
+        return result
+    chunks = get_chunker(strategy)(text, chunk_size, overlap)
+    if not chunks:
+        logger.warning("No chunks produced for %s", rel)
+        result.status = "NO TEXT"
+        return result
+
+    existing_meta = {cid: dict(meta or {}) for cid, meta in pairs}
+    extra = {"doc_hash": doc_hash, "ingested_at": datetime.now(UTC).isoformat(timespec="seconds"),
+             **(provenance or {})}  # fmt: skip
+    ids: list[str] = []
+    texts: list[str] = []
+    metas: list[Metadata] = []
+    touch_ids: list[str] = []
+    touch_metas: list[Metadata] = []
+    for i, chunk in enumerate(chunks):
+        doc_id = compute_doc_id(rel, i)
+        h = _content_hash(chunk)
+        old = existing_meta.get(doc_id)
+        if not force and old is not None and old.get("content_hash") == h:
+            result.skipped += 1
+            if old.get("doc_hash") != doc_hash:  # unchanged chunk of a changed file: keep the skip key current
+                touch_ids.append(doc_id)
+                touch_metas.append({**old, "doc_hash": doc_hash})
+            continue
+        ids.append(doc_id)
+        texts.append(chunk)
+        metas.append({
+            "source": rel, "chunk_index": i, "strategy": strategy, "chunk_size": chunk_size,
+            "char_count": len(chunk), "word_count": len(chunk.split()), "content_hash": h, **extra,
+        })  # fmt: skip
+
+    # Chunks left over from an earlier, longer chunking of this file.
+    current_ids = {compute_doc_id(rel, i) for i in range(len(chunks))}
+    stale = [cid for cid in existing_meta if cid not in current_ids]
+    if stale:
+        collection.delete(ids=stale)
+        result.removed = len(stale)
+    if touch_ids:
+        collection.update(ids=touch_ids, metadatas=touch_metas)
+    if texts:
+        embeddings = embedder.embed_documents(texts)
+        collection.upsert(ids=ids, embeddings=embeddings.tolist(), documents=texts, metadatas=metas)
+        result.ingested = len(texts)
+    return result
+
+
+def delete_document(collection: Any, rel: str) -> int:
+    """Remove every chunk of one document; returns how many."""
+    ids = collection.get(where={"source": rel}, include=[])["ids"]
+    if ids:
+        collection.delete(ids=ids)
+    return len(ids)
+
+
+@dataclass
+class IngestReport:
+    index: str
+    rows: list[tuple[str, int, int, int, str]] = field(default_factory=list)
+    activated: bool = False
+
+    @property
+    def failed(self) -> list[str]:
+        return [r[0] for r in self.rows if r[4] in {"READ ERROR", "NO TEXT"}]
+
+
+def _target(
+    config: Settings, registry: IndexRegistry, index: str | None, requested: dict[str, Any]
+) -> tuple[str, dict[str, Any], bool]:
+    """(version name, its fingerprint, whether it is new and should become active)."""
+    if index:
+        version = registry.get(index)
+        if requested != index_fingerprint(config) and requested != version["fingerprint"]:
+            raise IndexConfigError(f"Index {index!r} was built with other chunking settings; drop the overrides.")
+        return index, dict(version["fingerprint"]), False
+    resolved = resolve_index(config)
+    if resolved is None:  # first ingest: create the index and make it active
+        return version_name(config.chroma_collection_name, requested), requested, True
+    name, fingerprint = resolved
+    if fingerprint != requested:
+        changed = sorted(k for k in requested if requested[k] != fingerprint.get(k))
+        raise IndexConfigError(
+            f"These settings describe a different index than the active one ({name}): {', '.join(changed)} "
+            "changed. Updating the live index in place would mix two kinds of vectors or chunks. Build the new "
+            "index next to it with `legal-rag index build`, check it with `legal-rag index eval`, then switch "
+            "with `legal-rag index promote`."
+        )
+    return name, fingerprint, False
+
+
 def run_ingest(
     config: Settings | None = None,
     *,
@@ -92,33 +232,58 @@ def run_ingest(
     overlap: int | None = None,
     force: bool = False,
     show_table: bool = True,
-) -> None:
-    """Index the corpus. Chunking parameters default to the settings (one source of truth);
-    the CLI passes explicit values only when the user overrides them."""
+    index: str | None = None,
+    wait_s: float = 0.0,
+) -> IngestReport | None:
+    """Index the corpus into ``index`` (default: the active version). Chunking parameters
+    default to the settings; the CLI passes explicit values only when the user overrides them.
+    ``force``: rebuild that version from scratch (and allow a different corpus)."""
     if config is None:
         config = get_settings()
-    strategy = strategy or config.chunking_strategy
-    chunk_size = chunk_size or config.chunk_size
-    overlap = config.chunk_overlap if overlap is None else overlap
-
-    chunker = get_chunker(strategy)
     corpus_files = list_corpus_files(str(config.corpus_dir))
     if not corpus_files:
         logger.warning("No files found in corpus dir: %s", config.corpus_dir)
-        return
+        return None
 
-    embedder = load_embedder(config.embedding_model, config.device)
+    registry = IndexRegistry(config.vector_db_dir)
+    requested = index_fingerprint(config, strategy=strategy, chunk_size=chunk_size, overlap=overlap)
+    with registry.writer(wait_s):
+        name, fingerprint, is_new = _target(config, registry, index, requested)
+        report = _ingest_locked(config, registry, name, fingerprint, corpus_files, force=force)
+        if is_new:
+            registry.activate(name, note="first index")
+            report.activated = True
+
+    if show_table:
+        table = Table(title=f"Ingestion Summary - {name}", show_lines=True)
+        for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
+            table.add_column(col)
+        for row in report.rows:
+            table.add_row(*[str(x) for x in row])
+        console.print(table)
+    return report
+
+
+def _ingest_locked(
+    config: Settings, registry: IndexRegistry, name: str, fingerprint: dict[str, Any], corpus_files: list[str],
+    *, force: bool,
+) -> IngestReport:  # fmt: skip
+    """Bring version ``name`` in line with the corpus. The caller holds the writer lock."""
+    strategy = str(fingerprint["chunking_strategy"])
+    chunk_size, overlap = int(fingerprint["chunk_size"]), int(fingerprint["chunk_overlap"])
+    get_chunker(strategy)  # unknown strategy: fail before touching the index
+    embedder = load_embedder(fingerprint["embedding_model"], config.device, fingerprint.get("model_revision") or None)
     if force:
-        name = collection_name(config.chroma_collection_name, embedder.model_name)
         logger.info("--force set: deleting and recreating collection '%s'", name)
         try:
             chromadb.PersistentClient(path=str(config.vector_db_dir)).delete_collection(name)
         except (ValueError, chromadb.errors.NotFoundError):
             logger.info("Collection did not exist; nothing to delete.")
-    collection = open_collection(config, embedder)
+    collection = open_collection(config, embedder, name, fingerprint)
+    if name not in registry.load()["versions"]:
+        registry.add(name, fingerprint, status="building")
 
-    summary_rows = []
-
+    report = IngestReport(name)
     corpus_root = Path(config.corpus_dir).resolve()
     identity = _corpus_identity(config.corpus_dir)
     current_sources = {Path(f).resolve().relative_to(corpus_root).as_posix() for f in corpus_files}
@@ -130,66 +295,13 @@ def run_ingest(
         for filepath in corpus_files:
             rel = Path(filepath).resolve().relative_to(corpus_root).as_posix()
             t0 = time.time()
-            ingested = skipped = removed = 0
-
-            try:
-                text = read_file(filepath)
-            except (OSError, ValueError, RuntimeError) as exc:
-                logger.error("Failed to read %s: %s", rel, exc)
-                summary_rows.append((rel, 0, 0, 0, "READ ERROR"))
-                continue
-
-            chunks = chunker(text, chunk_size, overlap)
-            if not chunks:
-                logger.warning("No chunks produced for %s", rel)
-                continue
-
-            # Everything currently indexed for this file (one query, not one per chunk).
-            existing = collection.get(where={"source": rel}, include=["metadatas"])
-            pairs = list(zip(existing["ids"], existing["metadatas"] or [], strict=True))
-            existing_hash = {cid: (meta or {}).get("content_hash") for cid, meta in pairs}
-
-            ids: list[str] = []
-            texts: list[str] = []
-            metas: list[Metadata] = []
-            for i, chunk in enumerate(chunks):
-                doc_id = compute_doc_id(rel, i)
-                h = _content_hash(chunk)
-                if not force and existing_hash.get(doc_id) == h:
-                    skipped += 1
-                    continue
-                ids.append(doc_id)
-                texts.append(chunk)
-                metas.append(
-                    {
-                        "source": rel,
-                        "chunk_index": i,
-                        "strategy": strategy,
-                        "chunk_size": chunk_size,
-                        "char_count": len(chunk),
-                        "word_count": len(chunk.split()),
-                        "content_hash": h,
-                    }
-                )
-
-            # Chunks left over from an earlier, longer chunking of this file.
-            current_ids = {compute_doc_id(rel, i) for i in range(len(chunks))}
-            stale = [cid for cid in existing_hash if cid not in current_ids]
-            if stale:
-                collection.delete(ids=stale)
-                removed = len(stale)
-
-            if texts:
-                embeddings = embedder.embed_documents(texts)
-                collection.upsert(ids=ids, embeddings=embeddings.tolist(), documents=texts, metadatas=metas)
-                ingested = len(texts)
-
-            elapsed = round(time.time() - t0, 2)
-            logger.info(
-                "%s: ingested %d, skipped %d, removed %d stale in %.2fs", rel, ingested, skipped, removed, elapsed
-            )
-            summary_rows.append((rel, ingested, skipped, removed, f"{elapsed}s"))
-
+            res = ingest_file(collection, embedder, filepath, rel, strategy=strategy, chunk_size=chunk_size,
+                              overlap=overlap, force=force)  # fmt: skip
+            elapsed = time.time() - t0
+            if res.status != "unchanged":
+                logger.info("%s: ingested %d, skipped %d, removed %d stale in %.2fs", rel, res.ingested,
+                            res.skipped, res.removed, elapsed)  # fmt: skip
+            report.rows.append(res.row(elapsed))
     except KeyboardInterrupt:
         logger.warning("Ingestion interrupted by user. Progress so far has been saved.")
         sys.exit(0)
@@ -204,13 +316,11 @@ def run_ingest(
     if orphans:
         collection.delete(ids=orphans)
         logger.info("Removed %d chunks from files no longer in the corpus", len(orphans))
-        summary_rows.append(("(removed files)", 0, 0, len(orphans), "-"))
+        report.rows.append(("(removed files)", 0, 0, len(orphans), "-"))
 
-    if not show_table:
-        return
-    table = Table(title="Ingestion Summary", show_lines=True)
-    for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
-        table.add_column(col)
-    for row in summary_rows:
-        table.add_row(*[str(x) for x in row])
-    console.print(table)
+    status = registry.get(name)["status"]
+    registry.update(
+        name, status="ready" if status == "building" else status, chunks=collection.count(),
+        docs=len(current_sources), last_ingest_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    )  # fmt: skip
+    return report

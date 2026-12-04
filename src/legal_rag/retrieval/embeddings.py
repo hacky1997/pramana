@@ -51,11 +51,11 @@ def _normalise(v: npt.NDArray[Any]) -> Vectors:
 
 
 class SentenceTransformerEmbedder:
-    def __init__(self, model_name: str, device: str, batch_size: int = 32) -> None:
+    def __init__(self, model_name: str, device: str, batch_size: int = 32, revision: str | None = None) -> None:
         from sentence_transformers import SentenceTransformer
 
         self.model_name = model_name
-        self._model = SentenceTransformer(model_name, device=device)
+        self._model = SentenceTransformer(model_name, device=device, revision=revision)
         get_dim = getattr(self._model, "get_embedding_dimension", None) or self._model.get_sentence_embedding_dimension
         self.dim = int(get_dim() or 0)
         self._batch = batch_size
@@ -82,13 +82,13 @@ class SentenceTransformerEmbedder:
 
 
 class MeanPoolEmbedder:
-    def __init__(self, model_name: str, device: str, batch_size: int = 16) -> None:
+    def __init__(self, model_name: str, device: str, batch_size: int = 16, revision: str | None = None) -> None:
         from transformers import AutoModel, AutoTokenizer
 
         self.model_name = model_name
         self._device = device
-        self._tok: Any = AutoTokenizer.from_pretrained(model_name)
-        model: Any = AutoModel.from_pretrained(model_name)
+        self._tok: Any = AutoTokenizer.from_pretrained(model_name, revision=revision)
+        model: Any = AutoModel.from_pretrained(model_name, revision=revision)
         self._model = model.to(device)
         self._model.eval()
         self.dim = int(self._model.config.hidden_size)
@@ -117,16 +117,16 @@ class MeanPoolEmbedder:
         return vec
 
 
-_cache: dict[tuple[str, str], Embedder] = {}
+_cache: dict[tuple[str, str, str | None], Embedder] = {}
 _lock = threading.Lock()
 
 
-def load_embedder(model_name: str, device: str) -> Embedder:
-    """Load (once per process) the embedder for ``model_name``."""
-    key = (model_name, device)
+def load_embedder(model_name: str, device: str, revision: str | None = None) -> Embedder:
+    """Load (once per process) the embedder for ``model_name`` at ``revision`` (None = latest)."""
+    key = (model_name, device, revision or None)
     with _lock:
         if key not in _cache:
-            logger.info("Loading embedding model %s on %s", model_name, device)
+            logger.info("Loading embedding model %s (revision %s) on %s", model_name, revision or "latest", device)
             cls = MeanPoolEmbedder if model_name in MEAN_POOL_MODELS else SentenceTransformerEmbedder
-            _cache[key] = cls(model_name, device)
+            _cache[key] = cls(model_name, device, revision=revision or None)
         return _cache[key]

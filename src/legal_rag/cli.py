@@ -20,10 +20,12 @@ TEMPLATE_CHOICES = ["default_qa", "chain_of_thought_legal", "summarize_statute",
 
 def cmd_ingest(args: argparse.Namespace, settings: Settings) -> None:
     from legal_rag.ingest.pipeline import CorpusMismatchError, run_ingest
+    from legal_rag.retrieval.registry import IndexBusyError, IndexConfigError
 
     try:
-        run_ingest(settings, strategy=args.strategy, chunk_size=args.chunk_size, overlap=args.overlap, force=args.force)
-    except CorpusMismatchError as exc:
+        run_ingest(settings, strategy=args.strategy, chunk_size=args.chunk_size, overlap=args.overlap,
+                   force=args.force, index=getattr(args, "index", None))  # fmt: skip
+    except (CorpusMismatchError, IndexConfigError, IndexBusyError) as exc:
         raise SystemExit(f"ingest refused: {exc}") from exc
 
 
@@ -125,7 +127,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     p_ingest.add_argument("--strategy", choices=CHUNKING_CHOICES, default=None)
     p_ingest.add_argument("--chunk-size", type=int, default=None, dest="chunk_size")
     p_ingest.add_argument("--overlap", type=int, default=None)
-    p_ingest.add_argument("--force", action="store_true")
+    p_ingest.add_argument("--force", action="store_true", help="rebuild the target index version from scratch")
+    p_ingest.add_argument("--index", default=None, help="index version to update (default: the active one)")
 
     p_chat = sub.add_parser("chat", help="Interactive chat in the terminal")
     p_chat.add_argument("--top-k", type=int, default=None, dest="top_k")

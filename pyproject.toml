@@ -33,6 +33,7 @@ dependencies = [
     "httpcore>=1.0",
     "anyio>=4.0",
     "tenacity>=9.0",
+    "filelock>=3.13",
 ]
 
 [project.optional-dependencies]

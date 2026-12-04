@@ -6,8 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from legal_rag.retrieval.store import open_collection
+from legal_rag.retrieval.store import open_collection, resolve_index
 from tests.unit.fakes import EMB, make_settings
+
+
+def active(cfg):
+    """The active index version's collection."""
+    name, fingerprint = resolve_index(cfg)
+    return open_collection(cfg, EMB, name, fingerprint)
 
 
 def test_ingest_is_idempotent_and_removes_stale_chunks(tmp_path, monkeypatch):
@@ -19,11 +25,14 @@ def test_ingest_is_idempotent_and_removes_stale_chunks(tmp_path, monkeypatch):
     doc = corpus / "sub" / "a.txt"
     doc.write_text(" ".join(f"word{i}" for i in range(600)))
     cfg = make_settings(
-        corpus_dir=corpus, vector_db_dir=tmp_path / "db", chroma_collection_name="ingest_t", embedding_model="x"
+        corpus_dir=corpus,
+        vector_db_dir=tmp_path / "db",
+        chroma_collection_name="ingest_t",
+        embedding_model=EMB.model_name,
     )
 
     ingest_mod.run_ingest(cfg, strategy="fixed", chunk_size=100, overlap=10)
-    col = open_collection(cfg, EMB)
+    col = active(cfg)
     first = col.count()
     assert first >= 5
     assert col.get(limit=1)["metadatas"][0]["source"] == "sub/a.txt"
@@ -52,7 +61,7 @@ def _setup(tmp_path, monkeypatch, name):
         path.write_text(" ".join(f"{corpus}{i}" for i in range(300)))
         corpora[corpus] = make_settings(
             corpus_dir=tmp_path / corpus, vector_db_dir=tmp_path / "db", chroma_collection_name=name,
-            embedding_model="x",
+            embedding_model=EMB.model_name,
         )  # fmt: skip
     return ingest_mod, corpora
 
@@ -60,7 +69,7 @@ def _setup(tmp_path, monkeypatch, name):
 def test_ingesting_another_corpus_into_the_same_index_is_refused(tmp_path, monkeypatch):
     ingest_mod, corpora = _setup(tmp_path, monkeypatch, "guard_t")
     ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)
-    col = open_collection(corpora["main"], EMB)
+    col = active(corpora["main"])
     before = col.count()
 
     with pytest.raises(ingest_mod.CorpusMismatchError, match="different corpus"):
@@ -70,7 +79,7 @@ def test_ingesting_another_corpus_into_the_same_index_is_refused(tmp_path, monke
 
     # --force replaces the index deliberately.
     ingest_mod.run_ingest(corpora["other"], strategy="fixed", chunk_size=100, overlap=0, force=True)
-    col = open_collection(corpora["other"], EMB)
+    col = active(corpora["other"])
     assert {m["source"] for m in col.get(include=["metadatas"])["metadatas"]} == {"ipc/Section_302.txt"}
 
 
@@ -79,16 +88,17 @@ def test_index_built_before_the_corpus_was_recorded_is_guarded_and_then_recorded
     import legal_rag.ingest.pipeline as ingest_mod
 
     # An index from before ingest recorded its corpus: chunks only, no corpus in the collection metadata.
-    col = open_collection(corpora["main"], EMB)
+    col = open_collection(corpora["main"], EMB)  # unversioned '<base>--<model>', as before versions
     col.add(ids=["x"], documents=["main0 main1"], embeddings=[EMB.embed_query("main0").tolist()],
             metadatas=[{"source": "contract.txt", "chunk_index": 0}])  # fmt: skip
     assert "corpus_dir" not in (col.metadata or {})
 
     with pytest.raises(ingest_mod.CorpusMismatchError, match=r"files like 'contract\.txt'"):
-        ingest_mod.run_ingest(corpora["other"], strategy="fixed", chunk_size=100, overlap=0)
+        ingest_mod.run_ingest(corpora["other"])
 
-    ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)  # same files: allowed
-    meta = open_collection(corpora["main"], EMB).metadata
+    ingest_mod.run_ingest(corpora["main"])  # same files: allowed
+    meta = active(corpora["main"]).metadata  # the legacy index was adopted as the active version
+    assert active(corpora["main"]).name == "legacy_t--fake-hash-embedder"
     assert meta["corpus_dir"] == (tmp_path / "main").as_posix()
     assert meta["embedding_model"] == EMB.model_name  # the existing collection metadata is kept
 
@@ -98,9 +108,9 @@ def test_same_corpus_written_as_a_relative_or_absolute_path_is_accepted(tmp_path
     monkeypatch.chdir(tmp_path)
     relative = corpora["main"].model_copy(update={"corpus_dir": Path("main")})
     ingest_mod.run_ingest(relative, strategy="fixed", chunk_size=100, overlap=0)
-    n = open_collection(relative, EMB).count()
+    n = active(relative).count()
     ingest_mod.run_ingest(corpora["main"], strategy="fixed", chunk_size=100, overlap=0)  # absolute: same folder
-    assert open_collection(relative, EMB).count() == n
+    assert active(relative).count() == n
 
 
 def test_moved_repo_keeps_its_index(tmp_path, monkeypatch):
@@ -109,7 +119,7 @@ def test_moved_repo_keeps_its_index(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     relative = corpora["main"].model_copy(update={"corpus_dir": Path("main")})
     ingest_mod.run_ingest(relative, strategy="fixed", chunk_size=100, overlap=0)
-    col = open_collection(relative, EMB)
+    col = active(relative)
     meta = {k: v for k, v in col.metadata.items() if not k.startswith("hnsw:")}
     col.modify(metadata={**meta, "corpus_path": "/old/checkout/main"})  # as recorded before the move
     ingest_mod.run_ingest(relative, strategy="fixed", chunk_size=100, overlap=0)

@@ -40,7 +40,13 @@ class Settings(BaseSettings):
     chroma_collection_name: str = "legal_rag_collection"
     # DECISION (ADR 0002): retrieval-trained BGE-small beat LegalBERT on every retrieval metric.
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    # Hugging Face revision (commit hash or tag) of the embedding model. Pin it in production:
+    # an upstream update of the same model name changes the vectors. Part of the index
+    # fingerprint, so changing it builds a new index version.
+    embedding_model_revision: str | None = None
     device: str = "auto"
+    # Index versions kept besides the active one (for rollback) by `legal-rag index gc`.
+    index_keep_versions: int = Field(2, ge=0, le=20)
 
     # ── LLM ───────────────────────────────────────────────────────────────
     # DECISION: "auto" = Groq if GROQ_API_KEY is set, else the local model if its

@@ -44,9 +44,14 @@ class RAGService:
     def initialize(self) -> None:
         self.config = get_settings()
         if self.config.auto_ingest:
-            from legal_rag.ingest.pipeline import run_ingest
+            from legal_rag.ingest.pipeline import CorpusMismatchError, run_ingest
+            from legal_rag.retrieval.registry import IndexBusyError, IndexConfigError
 
-            run_ingest(self.config, show_table=False)
+            try:
+                run_ingest(self.config, show_table=False)
+            except (IndexConfigError, IndexBusyError, CorpusMismatchError) as exc:
+                # The index on disk stays valid: serve it, and say why it was not updated.
+                logger.warning("AUTO_INGEST skipped: %s", exc)
         embedder, self.collection = open_index(self.config)
         self.embedding_model = embedder.model_name
         self.provider_name = get_provider(self.config).name
