@@ -25,6 +25,11 @@ def parse_sse(text: str) -> list[tuple[str, dict]]:
 
 @pytest.fixture()
 def client(monkeypatch, collection, tmp_path):
+    return api_client(monkeypatch, collection, tmp_path)
+
+
+def api_client(monkeypatch, collection, tmp_path) -> TestClient:
+    """The API in front of a real RAGService (fake embedder, mock LLM)."""
     cfg = make_settings(memory_db_path=tmp_path / "mem.db", vector_db_dir=tmp_path / "db")
     svc = RAGService()
     svc.config, svc.is_ready, svc.provider_name = cfg, True, "mock"

@@ -21,9 +21,8 @@ from legal_rag.api.bodylimit import BodyLimitMiddleware
 from legal_rag.api.ratelimit import TokenBucket
 from legal_rag.api.schemas import ChatRequest, ChatResponse, ChunkOut
 from legal_rag.api.service import rag_service
-from legal_rag.obs import metrics
+from legal_rag.obs import langfuse, metrics
 from legal_rag.obs.logging import bind_request, configure_logging, get_logger
-from legal_rag.obs.tracing import setup_tracing
 from legal_rag.settings import get_settings
 
 _S = get_settings()
@@ -37,11 +36,12 @@ limiter = TokenBucket(_S.rate_limit_per_min, _S.rate_limit_burst)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(_S.log_level, _S.log_format, _S.log_file)
-    setup_tracing()
+    langfuse.setup(_S)
     logger.info("starting", extra={"auth_mode": _S.auth_mode})
     rag_service.initialize()
     yield
     logger.info("shutting down")
+    langfuse.shutdown()
 
 
 app = FastAPI(title="Agentic Legal RAG", version="0.2.0", lifespan=lifespan)

@@ -18,6 +18,7 @@ from legal_rag.agent.tools import ToolBox, tool_specs
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
 from legal_rag.llm.providers import LLMError, get_provider
+from legal_rag.obs.langfuse import observer
 from legal_rag.obs.logging import get_logger
 from legal_rag.settings import Settings
 
@@ -96,7 +97,9 @@ def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -
                 text = f"Skipped {name}: the time budget for this question is used up."
                 update["budget_note"] = "time budget reached"
             else:
-                result = toolbox.run(name, args, pool)
+                with observer().tool(name, args) as traced:
+                    result = toolbox.run(name, args, pool)
+                    traced.update(n_results=result.n_results, error=result.error)
                 pool = result.pool
                 text = result.text
                 entry = {"step": state.get("agent_steps", 0), "tool": name, "args": args, "n_results": result.n_results}

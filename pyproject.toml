@@ -39,8 +39,9 @@ dependencies = [
 
 [project.optional-dependencies]
 local = ["accelerate>=0.29"]  # run a local Qwen checkpoint instead of the Groq API
-# OpenTelemetry traces (also works for Langfuse via its OTLP endpoint)
-otel = ["opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp-proto-http>=1.25"]
+# LLM observability: traces, per-call tokens and cost, per-user spend (obs/langfuse.py).
+# SDK v5 talks to Langfuse server v4; a self-hosted v3 server needs langfuse>=4,<5.
+langfuse = ["langfuse>=5.3,<6"]
 
 [project.scripts]
 legal-rag = "legal_rag.cli:main"

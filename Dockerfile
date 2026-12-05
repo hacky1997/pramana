@@ -5,9 +5,10 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 # Dependencies first (cached layer); CPU-only torch on Linux via pyproject's index.
 COPY pyproject.toml uv.lock README.md ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+# The langfuse extra is in the image; tracing stays off until LANGFUSE_* is set.
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --extra langfuse --no-install-project
 COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --extra langfuse
 # Bake the embedding model into the image: no download at start-up.
 ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ENV HF_HOME=/app/.hf

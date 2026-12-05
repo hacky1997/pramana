@@ -19,7 +19,7 @@ jobs:
         with:
           enable-cache: true
       - name: Install
-        run: uv sync --frozen
+        run: uv sync --frozen --extra langfuse  # the Langfuse tests run the real SDK (no server)
       - name: Lint
         run: uv run ruff check src tests && uv run ruff format --check src tests
       - name: Types

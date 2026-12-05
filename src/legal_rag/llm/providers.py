@@ -362,7 +362,7 @@ class _HostedChatAPI:
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
         chat = _to_chat(messages)
-        with meter.llm_call(self.name, self.model, "complete", meter.prompt_chars(chat), task) as call:
+        with meter.llm_call(self.name, self.model, "complete", chat, task=task) as call:
             resp = self._create(call, messages=chat, max_tokens=int(max_tokens), temperature=float(temperature))
             call.set_usage(getattr(resp, "usage", None))
             call.finish_reason = _finish_reason(resp)
@@ -374,7 +374,7 @@ class _HostedChatAPI:
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> Iterator[str]:
         chat = _to_chat(messages)
-        with meter.llm_call(self.name, self.model, "stream", meter.prompt_chars(chat), task) as call:
+        with meter.llm_call(self.name, self.model, "stream", chat, task=task) as call:
             resp = self._create(
                 call, messages=chat, max_tokens=int(max_tokens), temperature=float(temperature), stream=True,
                 **self._stream_options(),
@@ -395,8 +395,7 @@ class _HostedChatAPI:
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
     ) -> AssistantTurn:
-        chars = meter.prompt_chars(messages, tools)
-        with meter.llm_call(self.name, self.model, "tools", chars, "agent") as call:
+        with meter.llm_call(self.name, self.model, "tools", messages, tools, task="agent") as call:
             resp = self._create(
                 call, messages=list(messages), tools=list(tools), tool_choice="auto",
                 max_tokens=int(max_tokens), temperature=float(temperature),
@@ -563,7 +562,7 @@ class LocalQwenProvider:
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
         chat = _to_chat(messages)
-        with meter.llm_call(self.name, self.model, "complete", meter.prompt_chars(chat), task) as call:
+        with meter.llm_call(self.name, self.model, "complete", chat, task=task) as call:
             text = self._generate(call, chat, max_tokens, temperature)
         if not text:
             raise LLMError("Local model returned an empty completion.")
@@ -577,7 +576,7 @@ class LocalQwenProvider:
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
     ) -> AssistantTurn:
-        with meter.llm_call(self.name, self.model, "tools", meter.prompt_chars(messages, tools), "agent") as call:
+        with meter.llm_call(self.name, self.model, "tools", messages, tools, task="agent") as call:
             text = self._generate(call, list(messages), max_tokens, temperature, tools=list(tools))
         calls = []
         # Qwen chat templates emit <tool_call>{"name": ..., "arguments": {...}}</tool_call>
@@ -609,7 +608,7 @@ class MockProvider:
     def complete(
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
-        with meter.llm_call(self.name, self.model, "complete", meter.prompt_chars(messages), task) as call:
+        with meter.llm_call(self.name, self.model, "complete", messages, task=task) as call:
             text = self._answer(messages, task)
             call.add_text(text)  # no usage report: the meter estimates and flags it
             return text
@@ -641,7 +640,7 @@ class MockProvider:
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
     ) -> AssistantTurn:
-        with meter.llm_call(self.name, self.model, "tools", meter.prompt_chars(messages, tools), "agent") as call:
+        with meter.llm_call(self.name, self.model, "tools", messages, tools, task="agent") as call:
             turn = self._agent_turn(messages)
             call.add_text(json.dumps([vars(c) for c in turn.tool_calls], default=str))
             return turn

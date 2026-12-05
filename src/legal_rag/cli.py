@@ -9,6 +9,7 @@ import json
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from legal_rag.obs.logging import configure_logging, get_logger
 from legal_rag.settings import Settings, get_settings
@@ -77,14 +78,16 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
     from rich.panel import Panel
     from rich.text import Text
 
-    from legal_rag.agent.graph import create_agentic_rag_graph, run_query
-    from legal_rag.agent.state import build_initial_state
+    from legal_rag.agent.graph import create_agentic_rag_graph
     from legal_rag.llm.prompts import load_prompt_templates
     from legal_rag.llm.providers import get_provider
     from legal_rag.memory.store import MemoryManager
+    from legal_rag.obs import langfuse
     from legal_rag.retrieval.store import open_index
 
     console = Console()
+    if langfuse.setup(settings):
+        console.print("[cyan]Langfuse tracing on[/cyan]")
     console.print("[cyan]Loading embedding model…[/cyan]")
     embedder, collection = open_index(settings)
     console.print(f"[green]✔ Index '{collection.name}' ({collection.count()} chunks)[/green]", markup=True)
@@ -102,6 +105,19 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
         max_facts=settings.memory_max_facts,
         enabled=settings.memory_enabled,
     )
+
+    trace = langfuse.TraceInfo(user_id=f"cli:{memory.profile_id}", session_id=memory.session_id, tags=("cli",),
+                               metadata={"index": collection.name})  # fmt: skip
+    try:
+        _chat_loop(console, args, settings, agent_app, memory, trace)
+    finally:
+        langfuse.shutdown()
+
+
+def _chat_loop(console: Any, args: argparse.Namespace, settings: Settings, agent_app: Any, memory: Any,
+               trace: Any) -> None:  # fmt: skip
+    from legal_rag.agent.graph import run_query
+    from legal_rag.agent.state import build_initial_state
 
     while True:
         try:
@@ -132,7 +148,7 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
             profile_id=memory.profile_id,
         )
         console.print("[dim italic]Agent is thinking...[/dim italic]")
-        final = run_query(agent_app, state, settings)
+        final = run_query(agent_app, state, settings, trace)
         latency = time.time() - t0
 
         console.print("\n[bold yellow]Assistant:[/bold yellow]")

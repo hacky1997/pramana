@@ -18,6 +18,7 @@ from legal_rag.api.schemas import ChatRequest
 from legal_rag.llm.prompts import load_prompt_templates
 from legal_rag.llm.providers import get_provider
 from legal_rag.memory.store import MemoryManager
+from legal_rag.obs.langfuse import TraceInfo
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.store import open_index
 from legal_rag.settings import Settings, get_settings
@@ -208,6 +209,12 @@ class RAGService:
             "session_id": session_id,
         }
 
+    def trace(self, principal: str, session_id: str, request_id: str, kind: str) -> TraceInfo:
+        """Trace identity: the caller's principal hash (never a key), the session, the request id
+        (to find the trace from a log line) and the index version that answered."""
+        return TraceInfo(user_id=principal, session_id=session_id, tags=("api", kind),
+                         metadata={"request_id": request_id, "index": self.index_name})  # fmt: skip
+
     @staticmethod
     def remember(memory: MemoryManager | None, query: str, final: dict[str, Any]) -> None:
         if memory is not None and final.get("generation"):
@@ -218,7 +225,9 @@ class RAGService:
             raise RuntimeError("RAG Service is not initialized yet.")
         state, session_id, memory = self.prepare(req, principal)
         t0 = time.perf_counter()
-        final = run_query(self.current().agent_app, state, self.config)
+        final = run_query(
+            self.current().agent_app, state, self.config, self.trace(principal, session_id, request_id, "chat")
+        )
         self.remember(memory, req.query, final)
         return self.to_response(final, time.perf_counter() - t0, request_id, session_id)
 
@@ -244,7 +253,8 @@ class RAGService:
         def work() -> None:
             t0 = time.perf_counter()
             try:
-                final = stream_query(agent_app, state, config, emit, cancelled=stop.is_set)
+                final = stream_query(agent_app, state, config, emit, cancelled=stop.is_set,
+                                     trace=self.trace(principal, session_id, request_id, "stream"))  # fmt: skip
                 self.remember(memory, req.query, final)
                 emit("final", self.to_response(final, time.perf_counter() - t0, request_id, session_id))
             except Exception:

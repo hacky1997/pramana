@@ -28,9 +28,10 @@ from legal_rag.agent.state import AgenticRAGState
 from legal_rag.agent.tools import ToolBox
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
+from legal_rag.obs.langfuse import TraceInfo, observer
 from legal_rag.obs.logging import get_logger
 from legal_rag.obs.metrics import observe_run
-from legal_rag.obs.tracing import instrument, span
+from legal_rag.obs.tracing import instrument
 from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.settings import Settings
 
@@ -121,15 +122,13 @@ def create_agentic_rag_graph(
     return app
 
 
-def run_query(app: Any, state: dict[str, Any], config: Settings) -> dict[str, Any]:
-    """Run one query inside a fresh budget scope; attach usage to the result."""
+def run_query(app: Any, state: dict[str, Any], config: Settings, trace: TraceInfo | None = None) -> dict[str, Any]:
+    """Run one query inside a fresh budget scope and trace; attach usage to the result."""
     t0 = time.perf_counter()
-    with (
-        usage.run_scope(config) as scope,
-        span("rag.query", template=state.get("template_name")),
-    ):
+    with usage.run_scope(config) as scope, observer().query("rag.query", trace) as run:
         final: dict[str, Any] = dict(app.invoke(state, config={"recursion_limit": 100}))
-    final["usage"] = scope.usage.as_dict()
+        final["usage"] = scope.usage.as_dict()
+        run.finish(final)
     seconds = time.perf_counter() - t0
     observe_run(final, seconds)
     logger.info(
@@ -156,16 +155,13 @@ def step_event(node: str, update: dict[str, Any], prev_tools: int) -> dict[str, 
 
 def stream_query(
     app: Any, state: dict[str, Any], config: Settings, emit: Callable[[str, dict[str, Any]], None],
-    cancelled: Callable[[], bool] = lambda: False,
+    cancelled: Callable[[], bool] = lambda: False, trace: TraceInfo | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """Like ``run_query`` but emits ('step'|'token'|'reset', data) events while running."""
     t0 = time.perf_counter()
     final: dict[str, Any] = dict(state)
     n_tools = 0
-    with (
-        usage.run_scope(config) as scope,
-        span("rag.query", template=state.get("template_name"), streaming=True),
-    ):
+    with usage.run_scope(config) as scope, observer().query("rag.query", trace) as run:
         for mode, chunk in app.stream(state, config={"recursion_limit": 100}, stream_mode=["updates", "custom"]):
             if cancelled():
                 logger.info("client disconnected; stopping run")
@@ -182,6 +178,7 @@ def stream_query(
                 final.update(update)  # every field is last-write-wins
                 emit("step", step_event(node, update, n_tools))
                 n_tools = len(final.get("tool_log") or [])
-    final["usage"] = scope.usage.as_dict()
+        final["usage"] = scope.usage.as_dict()
+        run.finish(final)
     observe_run(final, time.perf_counter() - t0)
     return final

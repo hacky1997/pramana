@@ -209,6 +209,17 @@ class Settings(BaseSettings):
     rate_limit_burst: int = Field(5, ge=1)
     cors_origins: str = ""  # comma-separated; empty = same-origin only
     metrics_public: bool = True
+    # ── Langfuse (obs/langfuse.py; deploy/DEPLOY.md "Observability") ──────
+    # Off unless the URL and both keys are set and the langfuse extra is installed.
+    langfuse_base_url: str | None = Field(None, validation_alias=AliasChoices("LANGFUSE_BASE_URL", "LANGFUSE_HOST"))
+    langfuse_public_key: SecretStr = SecretStr("")
+    langfuse_secret_key: SecretStr = SecretStr("")
+    # DECISION: prompt and answer text stays out of traces (legal documents, users' questions);
+    # traces carry model, tokens, cost, latency, user hash and outcome. True = send the text too.
+    langfuse_capture_io: bool = False
+    langfuse_sample_rate: float = Field(1.0, ge=0.0, le=1.0)  # share of questions traced
+    langfuse_environment: str = Field("default", pattern=r"^[a-z0-9_-]{1,40}$")  # Langfuse's own rule
+
     log_level: str = "INFO"
     log_format: Literal["json", "console"] = "json"
     # None = stdout (server). The terminal chat always logs to a file so the conversation stays readable.
@@ -241,6 +252,11 @@ class Settings(BaseSettings):
     @property
     def fallback_provider_list(self) -> list[str]:
         return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return bool(self.langfuse_base_url and self.langfuse_public_key.get_secret_value()
+                    and self.langfuse_secret_key.get_secret_value())  # fmt: skip
 
     @property
     def admin_key_list(self) -> list[str]:

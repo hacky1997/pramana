@@ -17,10 +17,9 @@ from __future__ import annotations
 
 import json
 import math
-import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from legal_rag.llm import usage
@@ -53,6 +52,8 @@ class Call:
     kind: str  # complete | stream | tools
     task: str | None
     prompt_chars: int
+    messages: Sequence[Any] = ()  # what was sent (a reference; sent to a trace only with LANGFUSE_CAPTURE_IO)
+    text: list[str] = field(default_factory=list)  # what came back
     completion_chars: int = 0
     prompt_tokens: int | None = None  # from the provider; None = not reported
     completion_tokens: int | None = None
@@ -64,6 +65,7 @@ class Call:
     def add_text(self, text: str) -> None:
         """Text received (for the estimate when the provider reports no usage)."""
         self.completion_chars += len(text)
+        self.text.append(text)
 
     def set_usage(self, u: Any) -> None:
         """The provider's usage report (OpenAI-style object or dict); ignored if absent."""
@@ -92,13 +94,16 @@ class Call:
 
 
 @contextmanager
-def llm_call(provider: str, model: str, kind: str, chars: int, task: str | None = None) -> Iterator[Call]:
+def llm_call(
+    provider: str, model: str, kind: str, messages: Sequence[Any],
+    tools: Sequence[dict[str, Any]] | None = None, task: str | None = None,
+) -> Iterator[Call]:  # fmt: skip
     """Account for one LLM call (see the module docstring). Use it around the whole request,
     including reading a stream: in a generator, closing the generator ends the call."""
     from legal_rag.obs.langfuse import observer
 
-    call = Call(provider, model, kind, task, chars)
-    started = time.time()
+    call = Call(provider, model, kind, task, prompt_chars(messages, tools), messages)
+    generation = observer().generation(call)
     try:
         yield call
     except GeneratorExit:
@@ -109,7 +114,7 @@ def llm_call(provider: str, model: str, kind: str, chars: int, task: str | None 
         raise
     finally:
         _finish(call)
-        observer().generation(call, started, time.time())
+        generation.end(call)
 
 
 def _finish(call: Call) -> None:

@@ -291,7 +291,16 @@ def main() -> None:
         if any(i.kind == "statute_id" for i in items):
             metas = collection.get(include=["metadatas"])["metadatas"] or []
             labels = {section_of(str(m.get("source", ""))) for m in metas}
-        rows = run_full(items, lambda q: run_query(graph, build_initial_state(q), settings), args.sleep, labels)
+        from legal_rag.obs import langfuse
+
+        langfuse.setup(settings)
+        trace = langfuse.TraceInfo(user_id="eval", environment="eval", tags=("eval", args.label or "run"),
+                                   metadata={"dataset": str(args.dataset)})  # fmt: skip
+        try:
+            rows = run_full(items, lambda q: run_query(graph, build_initial_state(q), settings, trace), args.sleep,
+                            labels)  # fmt: skip
+        finally:
+            langfuse.shutdown()
         keys = [
             "cited_precision",
             "cited_recall",
