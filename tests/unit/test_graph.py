@@ -61,8 +61,10 @@ def test_comparison_goes_to_agent_and_cites_chosen_evidence(config, collection, 
             [("finish", {"evidence": ["c1", "c3", "c99"]})],  # c99 doesn't exist → ignored
         ]
     )
+    # The assertions below name pool positions (c1, c3), so the retrieval is pinned to the prototype's.
+    legacy = config.model_copy(update={"retriever": "legacy"})
     final = _run(
-        config, collection, "Compare the provisions in State v. Rajesh Verma and Ananya Rajput v. Rohan Rajput"
+        legacy, collection, "Compare the provisions in State v. Rajesh Verma and Ananya Rajput v. Rohan Rajput"
     )
     assert final["path"] == "agent" and final["route_reason"] == "comparison wording"
     assert [e["tool"] for e in final["tool_log"]] == ["lookup_provision", "search_corpus", "finish"]

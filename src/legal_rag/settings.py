@@ -162,7 +162,11 @@ class Settings(BaseSettings):
     # Retriever (retrieval/retriever.py). "legacy": dense top-N with BM25 blended over those N (the
     # prototype). "scoped": document-type routing, document resolution, and dense + full-corpus
     # BM25, globally and within the resolved documents, fused by reciprocal rank fusion.
-    retriever: Literal["legacy", "scoped"] = "legacy"
+    # DECISION: scoped, measured on the held-out evaluation sample (774 LegalBench-RAG questions,
+    # 300 IL-TUR cases; evals/results/*F1-*-scoped.json vs *R0-*-hybrid.json): right document in
+    # the top 8 0.760 -> 0.937, char recall@8 0.277 -> 0.507 (paired bootstrap 95% CI of the gain
+    # [+0.202, +0.260]), IL-TUR recall@10 0.010 -> 0.165. Cost: ~0.4 s per search instead of 0.04 s.
+    retriever: Literal["legacy", "scoped"] = "scoped"
     route_doc_types: bool = True
     # Route to one document type only when its centroid is this much closer (cosine) than the next.
     # DECISION: 0.03 = the smallest margin with no wrong route on the dev split (250 questions held
