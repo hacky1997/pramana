@@ -29,7 +29,8 @@ request ─► │ guard ─OFF_TOPIC→ refuse                                 
 
 - **Every run terminates**: rewrite, agent and verify loops have fixed bounds (`agent/graph.py`);
   a per-request budget (LLM calls, tokens, wall time) is checked before every LLM call
-  (`llm/usage.py`). Nodes never raise; failures go to `state.error` with a safe default.
+  (`llm/usage.py`). Every call is metered in one place (`llm/meter.py`), so failed calls and
+  abandoned streams still count. Nodes never raise; failures go to `state.error` with a safe default.
 - **Answers are grounded or say so**: `[n]` must point at evidence; unsupported drafts are
   retried once, then replaced by an explicit "couldn't verify" message (`agent/answer.py`).
 - **Untrusted text stays data**: tool results are wrapped in `<tool_result untrusted="true">`,
@@ -50,10 +51,10 @@ chunk cites a provision the query names (word-boundary match). Candidates come f
 src/legal_rag/
   settings.py           typed config (env > .env > defaults)
   agent/                graph, router, fast path, agent loop, tools, answer/verify, state
-  llm/                  providers (Groq / local / mock), prompts + templates, usage & budgets
+  llm/                  providers (hosted APIs / local / mock / fallback), prompts, meter, usage & budgets
   retrieval/            embedders, Chroma store + model guard, hybrid search
   ingest/               readers, chunkers, idempotent ingestion
   api/                  FastAPI app, auth, rate limit, SSE streaming, UI
-  obs/                  structured logging, Prometheus metrics, optional OpenTelemetry
+  obs/                  structured logging, Prometheus metrics, Langfuse traces (optional)
 evals/                  datasets (provenance-checked), metrics, runner, quality gate, annotator
 ```

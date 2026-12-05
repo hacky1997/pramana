@@ -56,10 +56,61 @@ fly deploy --config deploy/fly.toml
 - [ ] `WEB_SEARCH_ENABLED=false` unless you want the agent fetching public web pages
 - [ ] with web search on: `WEB_FETCH_PROXY` or egress rules blocking private ranges (see above)
 - [ ] behind a proxy: `FORWARDED_ALLOW_IPS` set to the proxy's address
-- [ ] scrape `/metrics`; alert on `rag_budget_stops_total`, `rag_errors_total`, p95 of `rag_request_seconds`
-- [ ] optional tracing: install the `otel` extra and set `OTEL_EXPORTER_OTLP_ENDPOINT`
+- [ ] scrape `/metrics`; alert on `rag_budget_stops_total`, `rag_errors_total`, p95 of `rag_request_seconds`,
+      and on `rag_llm_tokens_total` / `rag_llm_calls_total{outcome="error"}` per provider (spend and outages)
+- [ ] tracing: a self-hosted Langfuse and `LANGFUSE_*` set (see "Observability"); `LANGFUSE_CAPTURE_IO` left off
 - [ ] `ADMIN_API_KEYS` only where documents should be uploadable; keep admin keys apart from chat keys
 - [ ] `EMBEDDING_MODEL_REVISION` pinned; back up `VECTOR_DB_DIR` and `data/corpus/uploads` together
+
+## Observability (Langfuse)
+
+Two layers, on purpose:
+
+- **Enforcement, in the app.** Every LLM call goes through one meter (`llm/meter.py`). It counts the call
+  against the question's budget (`RUN_MAX_LLM_CALLS`, `RUN_MAX_TOKENS`, `RUN_TIMEOUT_S`) however the call
+  ends, failed or abandoned streams included. Token counts come from the provider; when it reports none,
+  they are estimated and flagged (`usage.estimated`). Prometheus gets `rag_llm_calls_total`,
+  `rag_llm_tokens_total` (by provider, model and prompt/completion/reasoning), `rag_llm_tokens_estimated_total`
+  and `rag_llm_attempts_total` (retries, by HTTP status). Each API response carries `usage`, including
+  `by_model`, and `llm_provider` is the provider that actually answered.
+- **Traces, cost and per-user spend, in Langfuse.** Langfuse only sees spend after the fact; it can't stop a
+  run. That is why the budget stays in the app.
+
+**Run Langfuse** as its own stack, next to the app and not inside its compose file. Its server is web,
+worker, Postgres, ClickHouse, Redis and MinIO (Langfuse suggests about 4 cores and 16 GiB). Use the official
+compose file from the Langfuse self-hosting docs (https://langfuse.com/self-hosting), change its default
+secrets, and keep it off the public internet. Python SDK 5 (pinned here) needs Langfuse server v4. For a v3
+server, pin `langfuse>=4,<5`.
+
+**Connect the app:**
+
+1. In Langfuse, create a project and an API key pair.
+2. Set `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (and `LANGFUSE_ENVIRONMENT`) in
+   `.env`. In Docker, the URL must be reachable from the app container, for example
+   `http://host.docker.internal:3000` or a network shared with the Langfuse stack.
+3. Restart. The log says `Langfuse tracing on`. The image has the SDK; elsewhere, run `uv sync --extra langfuse`.
+
+**What a trace holds.** One trace per question (`rag.query`) contains:
+
+- `user_id`: the caller's key hash (`key:…`, never the key) or `ip:…` with auth off;
+- `session_id`, plus `request_id` and the index version as metadata;
+- a span per graph node, a generation per LLM call (model, input/output tokens, provider, retries, outcome)
+  and a tool observation per agent tool call (tool name and result count);
+- scores: `verdict` and `budget_stopped`.
+
+Filter by user for per-key spend, by `verdict` for bad answers, and by `environment=eval` for eval runs.
+
+**Not captured.** Prompt and answer text (documents, users' questions, search queries) stays out unless
+`LANGFUSE_CAPTURE_IO=true`. Two independent guards enforce this. The app never passes the text, and an
+export-stage mask deletes text attributes from every span. Turn it on only if your Langfuse instance may hold
+client data, and set a retention period on the project (Langfuse: project settings → data retention).
+
+**Cost.** Langfuse prices each generation from its model price table; no prices live in this code. Models
+Langfuse doesn't know (for example `qwen/qwen3.8-27b` on Groq) show tokens but no cost until you add the
+model and its per-token prices under Settings → Models. Use the provider's current price page.
+
+`LANGFUSE_SAMPLE_RATE` (0–1) traces a share of questions on busy deployments. Metrics and budgets always
+cover all of them.
 
 ## Adding documents
 

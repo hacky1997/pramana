@@ -31,7 +31,7 @@ Docker: `docker compose up --build` (indexes on start, data in a volume). Deploy
 - **Retrieval** - sentence-transformer embeddings, semantic + BM25 blend, provision-aware boost; one index per embedding model with a mismatch guard
 - **API** - FastAPI, SSE streaming, API-key auth, rate limiting, request IDs, security headers, session memory scoped per caller
 - **UI** - live agent timeline, streamed answers, clickable citations (no build step)
-- **Observability** - JSON logs with request IDs, per-node timings, Prometheus `/metrics`, optional OpenTelemetry
+- **Observability** - JSON logs with request IDs, per-node timings, Prometheus `/metrics` (tokens by provider and model), optional Langfuse traces (per question, LLM call and user; no prompt text by default)
 - **Evaluation** - provenance-checked datasets, retrieval + end-to-end metrics, CI quality gate ([docs/EVAL.md](docs/EVAL.md))
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -117,9 +117,11 @@ All settings are environment variables (or `.env`), typed and validated in
 | `GROQ_API_KEY` | – | real LLM; without it the mock is used |
 | `GROQ_MODEL` | `qwen/qwen3.8-27b` | must support tool calling |
 | `LLM_PROVIDER` | `auto` | `groq`, `cerebras`, `gemini`, `mistral`, `openai`, `local` or `mock`; each takes `<NAME>_API_KEY` + `<NAME>_MODEL` (Gemini: `GOOGLE_API_KEY`) |
-| `EMBEDDING_MODEL` | see settings | changing it needs `legal-rag ingest` (separate index per model) |
+| `EMBEDDING_MODEL` | see settings | changing it: `legal-rag index build`, `eval`, `promote` ([DEPLOY.md](deploy/DEPLOY.md)) |
 | `AUTH_MODE` / `API_KEYS` | `none` / – | set `api_key` for any public deployment |
-| `MAX_AGENT_STEPS`, `RUN_MAX_LLM_CALLS`, `RUN_TIMEOUT_S` | 6, 24, 90 | cost and latency bounds |
+| `MAX_AGENT_STEPS`, `RUN_MAX_LLM_CALLS`, `RUN_MAX_TOKENS`, `RUN_TIMEOUT_S` | 6, 24, 60000, 90 | per-question cost and latency bounds, enforced in the app |
+| `LLM_FALLBACK_PROVIDERS` | – | e.g. `cerebras,gemini`: tried in order when the main provider fails |
+| `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | – | traces, tokens and cost per call and per user (self-hosted Langfuse); no prompt text unless `LANGFUSE_CAPTURE_IO=true` |
 | `WEB_SEARCH_ENABLED` | `true` | lets the agent fetch public web pages |
 
 ## Known limitations

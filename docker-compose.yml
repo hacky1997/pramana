@@ -18,7 +18,9 @@ services:
     build: .
     expose:
       - "8080"   # reachable only through the proxy
-    # Secrets (GROQ_API_KEY) come from .env at runtime - never baked into the image.
+    # Secrets (GROQ_API_KEY, LANGFUSE_*) come from .env at runtime - never baked into the image.
+    # Langfuse runs as its own stack (deploy/DEPLOY.md "Observability"); LANGFUSE_BASE_URL must be
+    # reachable from this container, e.g. http://host.docker.internal:3000.
     env_file:
       - path: .env
         required: false
@@ -33,6 +35,8 @@ services:
       # Trust X-Forwarded-For from any peer: safe only because this container publishes no
       # port, so the proxy above is the only thing that can reach it.
       FORWARDED_ALLOW_IPS: "*"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Linux: reach a Langfuse stack running on the host
     volumes:
       - data:/data
       # Writable: documents uploaded through the admin API (ADMIN_API_KEYS) are stored in
