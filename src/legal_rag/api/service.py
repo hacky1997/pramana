@@ -44,6 +44,7 @@ class LoadedIndex:
     index_name: str
     index_fp: str
     registry_mtime: float
+    retriever: Any = None  # retrieval/retriever.py: Retriever, with the document catalogue
 
 
 class RAGService:
@@ -85,10 +86,13 @@ class RAGService:
 
         assert self.config is not None
         mtime = IndexRegistry(self.config.vector_db_dir).mtime()  # read first: a change during the load reloads again
+        from legal_rag.retrieval.retriever import build_retriever
+
         embedder, collection = open_index(self.config)
-        graph = create_agentic_rag_graph(self.config, collection, embedder, load_prompt_templates())
+        retriever = build_retriever(self.config, collection, embedder, persistent=True)
+        graph = create_agentic_rag_graph(self.config, collection, embedder, load_prompt_templates(), retriever)
         fp = str((collection.metadata or {}).get("index_fp", ""))
-        return LoadedIndex(graph, collection, embedder.model_name, collection.name, fp, mtime)
+        return LoadedIndex(graph, collection, embedder.model_name, collection.name, fp, mtime, retriever)
 
     def _swap(self) -> None:
         """Load the active version and swap it in; on failure keep serving the current one."""

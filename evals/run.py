@@ -250,7 +250,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", default="evals/datasets/derived.jsonl")
     ap.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
-    ap.add_argument("--retriever", choices=["hybrid", "dense"], default="hybrid")
+    ap.add_argument(
+        "--retriever",
+        choices=["hybrid", "dense", "scoped"],
+        default="hybrid",
+        help="hybrid/dense: the prototype's retrieval; scoped: retrieval/retriever.py",
+    )
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--subset", default=None, help="file with one item id per line (fixed comparison subset)")
     ap.add_argument("--kinds", default=None, help="comma-separated kinds to keep")
@@ -328,10 +333,22 @@ def main() -> None:
     if args.mode == "retrieval":
         spans = any(has_spans(i) for i in items)
         k = max(SPAN_KS) if spans else max(KS)
+        if args.retriever == "scoped":
+            from legal_rag.retrieval.lexical import open_lexical
+            from legal_rag.retrieval.retriever import Retriever
+
+            scoped = Retriever(settings, collection, embedder, open_lexical(settings, collection, embedder))
+            meta["settings"].update(
+                doc_route_margin=settings.doc_route_margin, scope_docs=settings.scope_docs,
+                resolve_pool=settings.resolve_pool, fusion_k=settings.fusion_k,
+                route_doc_types=settings.route_doc_types,
+            )  # fmt: skip
 
         def search(q: str) -> list[Ranked]:
             if args.retriever == "dense":
                 chunks = retrieve(q, collection, embedder, top_k=k)
+            elif args.retriever == "scoped":
+                chunks = scoped.search(q, k, mode="scoped")
             else:
                 chunks = hybrid_retrieve(
                     q, collection, embedder, top_k=k, alpha=settings.hybrid_alpha,
@@ -356,7 +373,12 @@ def main() -> None:
             max_agent_steps=settings.max_agent_steps, max_rewrite_loops=settings.max_rewrite_loops,
             verify_answers=settings.verify_answers,
         )  # fmt: skip
-        graph = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates())
+        from legal_rag.retrieval.retriever import build_retriever
+
+        retriever = build_retriever(settings, collection, embedder, persistent=True)
+        graph = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates(), retriever)
+        meta["settings"].update(retriever=settings.retriever, scope_docs=settings.scope_docs,
+                                doc_route_margin=settings.doc_route_margin)  # fmt: skip
         labels = None
         if any(i.kind == "statute_id" for i in items):
             from legal_rag.retrieval.store import scan

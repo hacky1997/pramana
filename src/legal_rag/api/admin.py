@@ -166,7 +166,12 @@ def job_status(job_id: str, who: str = Depends(admin)) -> dict[str, Any]:
 @router.get("/documents")
 def documents(who: str = Depends(admin)) -> dict[str, Any]:
     """Documents in the active index: chunks, content hash, who added them and when."""
-    collection = rag_service.current().collection
+    loaded = rag_service.current()
+    collection = loaded.collection
+    lexical = getattr(loaded.retriever, "lexical", None)
+    if lexical is not None:  # the document catalogue: one row per document, no chunk scan
+        listed = [{"document": d.pop("source"), **d} for d in lexical.documents()]
+        return {"index": collection.name, "documents": listed}
     docs: dict[str, dict[str, Any]] = {}
     for _, _, meta in scan(collection):
         if not meta:

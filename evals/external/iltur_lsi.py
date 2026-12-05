@@ -33,6 +33,10 @@ CORPUS = Path("data/kb")  # the knowledge-base root (CORPUS_DIR); statutes land 
 DATASET = Path("evals/datasets/external/iltur_lsi_test.jsonl")
 IDS = Path("evals/datasets/iltur_lsi_test_ids.txt")
 FULL_IDS = Path("evals/datasets/iltur_lsi_full_ids.txt")
+# Tuning data, from the *train* split: thresholds are chosen here, never on the test sample.
+DEV_DATASET = Path("evals/datasets/external/iltur_lsi_dev.jsonl")
+DEV_IDS = Path("evals/datasets/iltur_lsi_dev_ids.txt")
+DEV_N = 100
 FULL_N = 25
 SEED = 20261201
 
@@ -101,6 +105,37 @@ def build(n: int) -> list[EvalItem]:
     return items
 
 
+def build_dev(n: int = DEV_N) -> list[EvalItem]:
+    """A tuning set from the train split (same item form as the test sample)."""
+    train = _read("train")
+    names: list[str] = json.loads(train.schema.metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
+    ids = train.column("id").to_pylist()
+    if DEV_IDS.exists():
+        wanted = DEV_IDS.read_text(encoding="utf-8").split()
+    else:
+        wanted = sorted(random.Random(f"{SEED}:dev").sample(ids, n))  # noqa: S311
+        DEV_IDS.write_text("\n".join(wanted) + "\n", encoding="utf-8")
+    index = {qid: i for i, qid in enumerate(ids)}
+    texts, labels = train.column("text").to_pylist(), train.column("labels").to_pylist()
+    items = [
+        EvalItem(
+            id=f"iltur-lsi-dev:{qid}",
+            query=" ".join(texts[index[qid]]),
+            kind="statute_id",
+            gold_passages=[GoldPassage(source=statute_file(names[j]), match="document") for j in labels[index[qid]]],
+            passage_match="all",
+            source=f"{REPO}:lsi/train",
+            source_id=qid,
+            annotation_provenance="human:iltur-lsi-court-citations",
+            group="iltur/lsi",
+        )
+        for qid in wanted
+        if labels[index[qid]]
+    ]
+    write_dataset(DEV_DATASET, items)
+    return items
+
+
 def prior_baseline() -> Path:
     """Reference point with no retrieval at all: always return the sections cited most often in
     the IL-TUR *train* split. A retriever that cannot beat this adds nothing for this task."""
@@ -151,6 +186,7 @@ def main() -> None:
     ap.add_argument("--prior", action="store_true", help="also write the most-cited-sections baseline")
     args = ap.parse_args()
     items = build(args.n)
+    print(f"{len(build_dev())} dev items (train split) -> {DEV_DATASET}")
     if args.prior:
         print(f"prior baseline -> {prior_baseline()}")
     n_statutes = len(list((CORPUS / "ipc").rglob("*.txt")))

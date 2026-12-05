@@ -16,7 +16,7 @@ from legal_rag.agent.common import LLMCaller, parse_yes_no
 from legal_rag.agent.router import planner_route, rule_route
 from legal_rag.agent.state import AgenticRAGState
 from legal_rag.obs.logging import get_logger
-from legal_rag.retrieval.embeddings import Embedder
+from legal_rag.retrieval.retriever import Retriever
 from legal_rag.retrieval.search import RetrievedChunk, hybrid_retrieve, rerank_bm25, retrieve
 from legal_rag.settings import Settings
 
@@ -154,8 +154,9 @@ def _err(err: str | None) -> dict[str, Any]:
     return {"error": err} if err else {}
 
 
-def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: LLMCaller) -> dict[str, Node]:
+def make_fast_nodes(config: Settings, retriever: Retriever, llm: LLMCaller) -> dict[str, Node]:
     top_n = config.generator_top_n
+    collection, embedder = retriever.collection, retriever.embedder
 
     def contextualize(state: AgenticRAGState) -> dict[str, Any]:
         """Rewrite a follow-up into a standalone question for retrieval (the usual
@@ -216,7 +217,9 @@ def make_fast_nodes(config: Settings, collection: Any, embedder: Embedder, llm: 
         top_k = int(state.get("top_k") or config.top_k)
         alpha = float(state.get("hybrid_alpha", config.hybrid_alpha))
         try:
-            if state.get("retrieval_mode") == "precise":
+            if config.retriever == "scoped":
+                chunks = retriever.search(q, max(top_k, top_n))
+            elif state.get("retrieval_mode") == "precise":
                 cands = retrieve(q, collection, embedder, top_k=config.candidate_pool(top_k))
                 chunks = rerank_bm25(q, cands, top_k=top_k, alpha=alpha, exact_boost=config.exact_ref_boost)
             else:

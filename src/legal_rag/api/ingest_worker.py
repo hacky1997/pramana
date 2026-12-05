@@ -122,8 +122,9 @@ class IngestWorker:
     @staticmethod
     def _execute(job: Job, config: Settings) -> None:
         from legal_rag.ingest.pipeline import delete_document, ingest_file, run_ingest
+        from legal_rag.retrieval.lexical import open_lexical, sync_documents
         from legal_rag.retrieval.registry import IndexRegistry
-        from legal_rag.retrieval.store import open_version, resolve_index, scan
+        from legal_rag.retrieval.store import open_version, resolve_index
 
         registry = IndexRegistry(config.vector_db_dir)
         path = Path(config.corpus_dir) / job.document
@@ -153,6 +154,9 @@ class IngestWorker:
                 if res.status in {"READ ERROR", "NO TEXT"}:
                     raise ValueError(f"{job.document}: {res.status.lower()}")
                 job.chunks_added, job.chunks_unchanged, job.chunks_removed = res.ingested, res.skipped, res.removed
-            sources = {str(m.get("source")) for _, _, m in scan(collection) if m}
-            registry.update(name, chunks=collection.count(), docs=len(sources),
+            lexical = open_lexical(config, collection, embedder)
+            sync_documents(lexical, collection, [job.document], embedder)
+            docs = len(lexical.documents())  # the catalogue, not a scan of every chunk
+            lexical.close()
+            registry.update(name, chunks=collection.count(), docs=docs,
                             last_ingest_at=datetime.now(UTC).isoformat(timespec="seconds"))  # fmt: skip

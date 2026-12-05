@@ -93,7 +93,10 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
     console.print(f"[green]✔ Index '{collection.name}' ({collection.count()} chunks)[/green]", markup=True)
     provider = get_provider(settings)
     console.print(f"[cyan]LLM provider: {provider.name}[/cyan]")
-    agent_app = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates())
+    from legal_rag.retrieval.retriever import build_retriever
+
+    retriever = build_retriever(settings, collection, embedder, persistent=True)
+    agent_app = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates(), retriever)
 
     console.print(
         Panel(Text("⚖  Agentic Legal RAG\nType your question. 'exit' to quit.", justify="center"), style="bold blue")

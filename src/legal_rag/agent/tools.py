@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from legal_rag.obs.logging import get_logger
-from legal_rag.retrieval.embeddings import Embedder
+from legal_rag.retrieval.lexical import LexicalIndex
+from legal_rag.retrieval.retriever import Retriever
 from legal_rag.retrieval.search import RetrievedChunk, hybrid_retrieve, score_chunks
 from legal_rag.retrieval.store import scan
 from legal_rag.settings import Settings
@@ -37,6 +38,11 @@ def tool_specs(config: Settings) -> list[dict[str, Any]]:
             {
                 "query": {"type": "string", "description": "a focused search query"},
                 "k": {"type": "integer", "minimum": 1, "maximum": config.agent_search_max_k, "description": k_desc},
+                "document": {
+                    "type": "string",
+                    "description": "optional: search only this document (its path as "
+                    "shown in earlier results, e.g. legalbench/cuad/acme.txt)",
+                },
             },
             ["query"],
         ),
@@ -115,14 +121,17 @@ class ToolResult:
 
 
 class ProvisionIndex:
-    """In-memory scan of all chunk texts for provision citations.
+    """Chunks that cite a provision ("Section 420", "Article 21").
 
-    DECISION: a linear regex scan is fine at this corpus size (hundreds of chunks,
-    milliseconds). Past ~100k chunks, move this to SQLite FTS5 or a keyword index.
+    With the lexical index (retrieval/lexical.py): a full-text query for the provision's words,
+    then the exact citation pattern on those candidates - no corpus held in memory. Without one
+    (an in-memory test index): a scan of every chunk, which is fine for a few hundred chunks.
     """
 
-    def __init__(self, collection: Any) -> None:
+    def __init__(self, collection: Any, lexical: LexicalIndex | None = None, candidates: int = 200) -> None:
         self._collection = collection
+        self._lexical = lexical
+        self._candidates = candidates
         self._lock = threading.Lock()
         self._count = -1
         self._rows: list[RetrievedChunk] = []
@@ -140,9 +149,13 @@ class ProvisionIndex:
     def find(
         self, number: str, kind: str = "section", statute: str | None = None, *, limit: int
     ) -> list[RetrievedChunk]:
-        with self._lock:
-            self._refresh()
-            rows = list(self._rows)
+        if self._lexical is not None:
+            found = self._lexical.search(" ".join(filter(None, [kind, number, statute])), self._candidates)
+            rows = [RetrievedChunk(id=h.chunk_id, text=h.text, score=0.0, metadata=h.metadata) for h in found]
+        else:
+            with self._lock:
+                self._refresh()
+                rows = list(self._rows)
         kind_re = {"section": r"(?:sections?|ss?\.|u/s)", "article": r"articles?"}.get(kind, rf"{kind}s?")
         num_re = rf"(?<![\w(]){re.escape(number.lower())}(?![\w])"
         clause_re = re.compile(rf"\b{kind_re}\b[^.;\n]{{0,80}}?{num_re}", re.I)
@@ -158,11 +171,14 @@ class ProvisionIndex:
 
 
 class ToolBox:
-    def __init__(self, settings: Settings, collection: Any, embedder: Embedder) -> None:
+    def __init__(self, settings: Settings, retriever: Retriever) -> None:
         self.settings = settings
-        self.collection = collection
-        self.embedder = embedder
-        self.provisions = ProvisionIndex(collection)
+        self.retriever = retriever
+        self.collection = retriever.collection
+        self.embedder = retriever.embedder
+        # With a lexical index, provisions are found by full-text search; without one (an in-memory
+        # test index on the legacy retriever) by scanning the chunks.
+        self.provisions = ProvisionIndex(self.collection, retriever.lexical, settings.provision_candidates)
 
     # ── helpers ────────────────────────────────────────────────────────────
     def _add(self, pool: list[RetrievedChunk], chunks: list[RetrievedChunk]) -> tuple[list[RetrievedChunk], list[str]]:
@@ -198,10 +214,15 @@ class ToolBox:
                     return ToolResult("Error: 'query' is required.", pool, error="missing query")
                 cfg = self.settings
                 k = max(1, min(int(args.get("k") or cfg.agent_search_k), cfg.agent_search_max_k))
-                chunks = hybrid_retrieve(
-                    query, self.collection, self.embedder, top_k=k, alpha=cfg.hybrid_alpha,
-                    exact_boost=cfg.exact_ref_boost, candidates=cfg.candidate_pool(k),
-                )  # fmt: skip
+                document = str(args.get("document") or "").strip()
+                sources = [document] if document else None
+                if cfg.retriever == "scoped" or sources:
+                    chunks = self.retriever.search(query, k, sources=sources, mode="scoped" if sources else None)
+                else:
+                    chunks = hybrid_retrieve(
+                        query, self.collection, self.embedder, top_k=k, alpha=cfg.hybrid_alpha,
+                        exact_boost=cfg.exact_ref_boost, candidates=cfg.candidate_pool(k),
+                    )  # fmt: skip
                 pool, sids = self._add(pool, chunks)
                 return ToolResult(self._render(chunks, sids), pool, len(chunks))
 

@@ -159,6 +159,23 @@ class Settings(BaseSettings):
     hybrid_alpha: float = Field(0.6, ge=0.0, le=1.0)
     generator_top_n: int = Field(5, ge=1, le=20)
     exact_ref_boost: float = Field(0.15, ge=0.0, le=1.0)
+    # Retriever (retrieval/retriever.py). "legacy": dense top-N with BM25 blended over those N (the
+    # prototype). "scoped": document-type routing, document resolution, and dense + full-corpus
+    # BM25, globally and within the resolved documents, fused by reciprocal rank fusion.
+    retriever: Literal["legacy", "scoped"] = "legacy"
+    route_doc_types: bool = True
+    # Route to one document type only when its centroid is this much closer (cosine) than the next.
+    # DECISION: 0.03 = the smallest margin with no wrong route on the dev split (250 questions held
+    # out from every eval sample; 2 wrong at 0.02, 12 at 0.01) - a wrong route loses the answer.
+    doc_route_margin: float = Field(0.03, ge=0.0, le=1.0)
+    # Documents searched within, per question. DECISION: 1, measured on the dev split - char recall@8
+    # 0.367 (1) vs 0.293 (3) vs 0.225 (5) vs 0.132 (0); document hit@8 0.933 / 0.947 / 0.933 / 0.813.
+    scope_docs: int = Field(1, ge=0, le=20)
+    resolve_pool: int = Field(20, ge=1, le=200)  # candidates per list when resolving documents
+    # RRF constant from the original paper (Cormack et al., 2009), not a tuned knob.
+    fusion_k: int = Field(60, ge=1, le=1000)
+    doc_head_chars: int = Field(1500, ge=100, le=20000)  # opening text kept per document (card, title search)
+    lexical_max_terms: int = Field(48, ge=1, le=256)  # distinct query words sent to full-text search
     # Hybrid retrieval re-ranks a wider semantic candidate pool: max(top_k * factor, min).
     candidate_pool_factor: int = Field(3, ge=1, le=20)
     candidate_pool_min: int = Field(15, ge=1, le=200)
@@ -166,6 +183,7 @@ class Settings(BaseSettings):
     agent_search_k: int = Field(5, ge=1, le=20)
     agent_search_max_k: int = Field(8, ge=1, le=50)
     provision_hits: int = Field(5, ge=1, le=50)
+    provision_candidates: int = Field(200, ge=1, le=5000)  # full-text candidates checked for a citation
     chunk_size: int = Field(256, ge=32)
     chunk_overlap: int = Field(32, ge=0)
     chunking_strategy: ChunkingStrategy = "recursive"

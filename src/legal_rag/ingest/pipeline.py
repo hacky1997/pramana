@@ -31,6 +31,7 @@ from legal_rag.ingest.chunking import align_chunks, get_chunker
 from legal_rag.ingest.readers import list_corpus_files, read_source_text
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import load_embedder
+from legal_rag.retrieval.lexical import open_lexical, sync_documents
 from legal_rag.retrieval.registry import IndexConfigError, IndexRegistry, index_fingerprint, version_name
 from legal_rag.retrieval.store import open_collection, resolve_index, scan
 from legal_rag.settings import Settings, get_settings
@@ -313,6 +314,7 @@ def _ingest_locked(
         _check_same_corpus(collection, identity, current_sources)
     _record_corpus(collection, identity)
 
+    changed: set[str] = set()
     try:
         for filepath in corpus_files:
             rel = Path(filepath).resolve().relative_to(corpus_root).as_posix()
@@ -321,6 +323,8 @@ def _ingest_locked(
                               overlap=overlap, force=force, doc_types=config.doc_types,
                               write_batch=config.ingest_write_batch)  # fmt: skip
             elapsed = time.time() - t0
+            if res.ingested or res.removed:
+                changed.add(rel)
             if res.status != "unchanged":
                 logger.info("%s: ingested %d, skipped %d, removed %d stale in %.2fs", rel, res.ingested,
                             res.skipped, res.removed, elapsed)  # fmt: skip
@@ -330,11 +334,20 @@ def _ingest_locked(
         sys.exit(0)
 
     # Files that were deleted or renamed since the last run: drop all their chunks.
-    orphans = [cid for cid, _, meta in scan(collection) if meta.get("source") not in current_sources]
+    orphan_rows = [(cid, str(meta.get("source"))) for cid, _, meta in scan(collection)
+                   if meta.get("source") not in current_sources]  # fmt: skip
+    orphans = [cid for cid, _ in orphan_rows]
+    changed |= {src for _, src in orphan_rows}
     if orphans:
         collection.delete(ids=orphans)
         logger.info("Removed %d chunks from files no longer in the corpus", len(orphans))
         report.rows.append(("(removed files)", 0, 0, len(orphans), "-"))
+
+    # The lexical sidecar follows the vector store: changed documents re-synced, and a missing or
+    # out-of-step sidecar rebuilt.
+    lexical = open_lexical(config, collection, embedder)
+    sync_documents(lexical, collection, sorted(changed), embedder)
+    lexical.close()
 
     status = registry.get(name)["status"]
     registry.update(

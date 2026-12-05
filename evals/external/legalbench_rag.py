@@ -50,6 +50,9 @@ KB_PREFIX = "legalbench"  # corpus-relative folder: data/kb/legalbench/<source>/
 DATASET = Path("evals/datasets/external/legalbench_rag.jsonl")
 SAMPLE_IDS = Path("evals/datasets/legalbench_rag_sample_ids.txt")  # retrieval: up to 194 per source
 FULL_IDS = Path("evals/datasets/legalbench_rag_full_ids.txt")  # end-to-end (LLM) runs: 15 per source
+# Tuning data: questions outside both samples. Thresholds are chosen here, never on the samples.
+DEV_IDS = Path("evals/datasets/legalbench_rag_dev_ids.txt")
+DEV_PER_SOURCE = 50
 SOURCES = ("contractnli", "cuad", "maud", "privacy_qa")
 SEED = 20261205
 SAMPLE_PER_SOURCE = 194  # the paper's per-dataset cap
@@ -196,6 +199,10 @@ def build(raw: Path = RAW, kb: Path = KB) -> dict[str, Any]:
                 raise SystemExit(f"{path}: {len(missing)} committed ids no longer in the dataset (e.g. {missing[0]})")
         else:
             path.write_text("\n".join(sample(items, n)) + "\n", encoding="utf-8")
+    if not DEV_IDS.exists():
+        taken = set(SAMPLE_IDS.read_text(encoding="utf-8").split()) | set(FULL_IDS.read_text(encoding="utf-8").split())
+        DEV_IDS.write_text("\n".join(sample([i for i in items if i.id not in taken], DEV_PER_SOURCE, SEED + 1)) + "\n",
+                           encoding="utf-8")  # fmt: skip
     report["items"] = len(items)
     return report
 

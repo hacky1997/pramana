@@ -33,6 +33,7 @@ from legal_rag.obs.logging import get_logger
 from legal_rag.obs.metrics import observe_run
 from legal_rag.obs.tracing import instrument
 from legal_rag.retrieval.embeddings import Embedder
+from legal_rag.retrieval.retriever import Retriever, build_retriever
 from legal_rag.settings import Settings
 
 logger = get_logger(__name__)
@@ -82,11 +83,15 @@ def create_agentic_rag_graph(
     collection: Any,
     embedder: Embedder,
     templates: Templates,
+    retriever: Retriever | None = None,
 ) -> Any:
+    """``retriever``: the index version's retriever (with its persistent lexical sidecar); built
+    in memory from ``collection`` when not given."""
+    retriever = retriever or build_retriever(config, collection, embedder, persistent=False)
     llm = LLMCaller(templates, config.temperature, config.max_context_chars)
     nodes = {
-        **make_fast_nodes(config, collection, embedder, llm),
-        **make_agent_nodes(config, ToolBox(config, collection, embedder), templates),
+        **make_fast_nodes(config, retriever, llm),
+        **make_agent_nodes(config, ToolBox(config, retriever), templates),
         **make_answer_nodes(config, llm),
     }
 
