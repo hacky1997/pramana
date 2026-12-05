@@ -44,6 +44,40 @@ def wrap_untrusted(text: str) -> str:
     return f'<tool_result untrusted="true">\n{escaped}\n</tool_result>'
 
 
+_BLOCK_HEAD_RE = re.compile(r"^\[(c\d+)\] .*$", re.MULTILINE)
+
+
+def _digest_tool_result(content: str, body_chars: int) -> str:
+    """A tool result reduced to its chunk headers and the first ``body_chars`` of each chunk -
+    enough to cite it (the id) or reopen it (read_chunk), not the full text again."""
+    heads = list(_BLOCK_HEAD_RE.finditer(content))
+    if not heads:
+        return content if len(content) <= body_chars else content[:body_chars] + " …"
+    out = []
+    for i, m in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(content)
+        body = " ".join(content[m.end() : end].replace("</tool_result>", "").split())
+        out.append(f"{m.group(0)}\n{body[:body_chars]}{' …' if len(body) > body_chars else ''}")
+    return wrap_untrusted("(earlier result, shortened - read_chunk reopens a chunk)\n" + "\n\n".join(out))
+
+
+def compact_history(messages: list[dict[str, Any]], *, keep_rounds: int, body_chars: int) -> list[dict[str, Any]]:
+    """What the model is sent: the full system and user messages and the last ``keep_rounds`` tool
+    rounds; every earlier tool result shortened to a digest (review finding F1: re-sending every
+    result on every turn grew the prompt quadratically - 31k tokens per question on real data).
+    The full history stays in the state, for the answer step and the trace."""
+    rounds = [i for i, m in enumerate(messages) if m.get("role") == "assistant" and m.get("tool_calls")]
+    if len(rounds) <= keep_rounds:
+        return messages
+    cutoff = rounds[-keep_rounds] if keep_rounds > 0 else len(messages)
+    out = []
+    for i, m in enumerate(messages):
+        if i < cutoff and m.get("role") == "tool":
+            m = {**m, "content": _digest_tool_result(str(m.get("content", "")), body_chars)}
+        out.append(m)
+    return out
+
+
 def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -> dict[str, Node]:
     specs = tool_specs(config)
     system = templates["agent_researcher"]["system_prompt"].format(max_steps=config.max_agent_steps)
@@ -63,8 +97,9 @@ def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -
             return {"agent_messages": messages, "agent_done": True, "budget_note": note}
 
         try:
+            sent = compact_history(messages, keep_rounds=config.agent_full_rounds, body_chars=config.agent_digest_chars)
             turn = get_provider().complete_with_tools(
-                messages, specs, max_tokens=config.agent_turn_max_tokens, temperature=0.0
+                sent, specs, max_tokens=config.agent_turn_max_tokens, temperature=0.0
             )
         except LLMError as exc:
             logger.error("Agent turn failed: %s", exc)

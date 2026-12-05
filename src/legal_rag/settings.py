@@ -210,6 +210,10 @@ class Settings(BaseSettings):
     # Fast path: query rewrites before escalating to the agent.
     max_rewrite_loops: int = Field(1, ge=0, le=5)
     max_agent_steps: int = Field(6, ge=1, le=20)
+    # Agent context: the last AGENT_FULL_ROUNDS tool rounds are sent in full; earlier results as a
+    # digest of AGENT_DIGEST_CHARS per chunk (ids stay, so they can be cited or reopened).
+    agent_full_rounds: int = Field(1, ge=0, le=20)
+    agent_digest_chars: int = Field(160, ge=0, le=2000)
     max_evidence_chunks: int = Field(8, ge=1, le=20)
     # Answer + verify attempts (1 = no retry). Bounded: never loops.
     max_verify_attempts: int = Field(2, ge=1, le=3)
