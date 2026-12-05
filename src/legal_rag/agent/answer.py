@@ -168,7 +168,8 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
         return {
             "generation": text,
             "citations": citations,
-            "llm_provider": get_provider().name,
+            # The provider that answered (with a fallback chain, not the chain's name).
+            "llm_provider": (scope.usage.answered_by if scope else None) or get_provider().name,
             "budget_note": note,
         }
 

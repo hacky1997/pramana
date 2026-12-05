@@ -39,6 +39,23 @@ class CitationOut(BaseModel):
     snippet: str
 
 
+class ModelUsageOut(BaseModel):
+    calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    reasoning_tokens: int
+
+
+class UsageOut(BaseModel):
+    llm_calls: int = 0
+    failed_llm_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    reasoning_tokens: int = 0  # part of completion_tokens, when the provider reports it
+    estimated: bool = False  # some counts estimated: the provider reported no usage for a call
+    by_model: dict[str, ModelUsageOut] = Field(default_factory=dict)  # "provider:model" -> usage
+
+
 class ChatResponse(BaseModel):
     answer: str
     citations: list[CitationOut]
@@ -47,7 +64,7 @@ class ChatResponse(BaseModel):
     verdict: str
     tool_calls: list[dict[str, Any]]
     latency: float
-    usage: dict[str, int]
+    usage: UsageOut
     web_searches: int
     llm_provider: str
     budget_note: str | None

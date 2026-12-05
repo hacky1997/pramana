@@ -125,21 +125,18 @@ def run_query(app: Any, state: dict[str, Any], config: Settings) -> dict[str, An
     """Run one query inside a fresh budget scope; attach usage to the result."""
     t0 = time.perf_counter()
     with (
-        usage.run_scope(config.run_max_llm_calls, config.run_max_tokens, config.run_timeout_s) as scope,
+        usage.run_scope(config) as scope,
         span("rag.query", template=state.get("template_name")),
     ):
         final: dict[str, Any] = dict(app.invoke(state, config={"recursion_limit": 100}))
-    final["usage"] = {
-        "llm_calls": scope.usage.calls,
-        "prompt_tokens": scope.usage.prompt_tokens,
-        "completion_tokens": scope.usage.completion_tokens,
-    }
+    final["usage"] = scope.usage.as_dict()
     seconds = time.perf_counter() - t0
     observe_run(final, seconds)
     logger.info(
         "query finished",
         extra={"path": final.get("path"), "verdict": final.get("verdict"), "duration_ms": round(seconds * 1000),
-               **final["usage"], "budget_note": final.get("budget_note") or None},
+               **{k: v for k, v in final["usage"].items() if k != "by_model"},
+               "budget_note": final.get("budget_note") or None},
     )  # fmt: skip
     return final
 
@@ -166,7 +163,7 @@ def stream_query(
     final: dict[str, Any] = dict(state)
     n_tools = 0
     with (
-        usage.run_scope(config.run_max_llm_calls, config.run_max_tokens, config.run_timeout_s) as scope,
+        usage.run_scope(config) as scope,
         span("rag.query", template=state.get("template_name"), streaming=True),
     ):
         for mode, chunk in app.stream(state, config={"recursion_limit": 100}, stream_mode=["updates", "custom"]):
@@ -185,10 +182,6 @@ def stream_query(
                 final.update(update)  # every field is last-write-wins
                 emit("step", step_event(node, update, n_tools))
                 n_tools = len(final.get("tool_log") or [])
-    final["usage"] = {
-        "llm_calls": scope.usage.calls,
-        "prompt_tokens": scope.usage.prompt_tokens,
-        "completion_tokens": scope.usage.completion_tokens,
-    }
+    final["usage"] = scope.usage.as_dict()
     observe_run(final, time.perf_counter() - t0)
     return final

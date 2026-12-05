@@ -13,7 +13,8 @@ run's deadline, transient-only retries, and optional parameters dropped if a mod
 rejects them.
 
 Every provider raises ``LLMError`` on failure (never returns an error string as
-if it were output) and records token usage into the current run scope.
+if it were output) and runs each call inside ``meter.llm_call``, which accounts for it
+(budget, metrics, trace) however the call ends.
 """
 
 from __future__ import annotations
@@ -27,7 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
-from legal_rag.llm import usage
+from legal_rag.llm import meter, usage
+from legal_rag.obs import metrics
 from legal_rag.obs.logging import get_logger
 from legal_rag.settings import Settings, get_settings
 
@@ -252,9 +254,20 @@ class _HostedChatAPI:
     # ── requests ──
 
     def _send(self, optional: dict[str, Any], kwargs: dict[str, Any]) -> Any:
-        return self._client.chat.completions.create(
-            model=self.model, **optional, **kwargs, timeout=self._attempt_timeout()
-        )
+        timeout = self._attempt_timeout()
+        try:
+            resp = self._client.chat.completions.create(model=self.model, **optional, **kwargs, timeout=timeout)
+        except self._sdk.APITimeoutError:
+            metrics.LLM_ATTEMPTS.labels(self.name, "timeout").inc()
+            raise
+        except self._sdk.APIConnectionError:
+            metrics.LLM_ATTEMPTS.labels(self.name, "connection").inc()
+            raise
+        except self._sdk.APIStatusError as exc:
+            metrics.LLM_ATTEMPTS.labels(self.name, str(exc.status_code)).inc()
+            raise
+        metrics.LLM_ATTEMPTS.labels(self.name, "ok").inc()
+        return resp
 
     def _attempt(self, kwargs: dict[str, Any]) -> Any:
         optional = self._optional
@@ -281,7 +294,7 @@ class _HostedChatAPI:
             return resp
         raise error
 
-    def _create(self, **kwargs: Any) -> Any:
+    def _create(self, call: meter.Call, **kwargs: Any) -> Any:
         from tenacity import Retrying, retry_if_exception
 
         def log_retry(state: Any) -> None:
@@ -303,6 +316,8 @@ class _HostedChatAPI:
             # SDK/parameter mismatch: surface as an LLM failure so the graph still terminates.
             logger.exception("%s client rejected the request parameters", self.name)
             raise LLMError(f"{self.name} client error: {exc}") from exc
+        finally:
+            call.attempts = int(retrying.statistics.get("attempt_number", 0))
 
     def _guard_stream(self, resp: Any, deltas: Iterator[str]) -> Iterator[str]:
         """Text deltas without reasoning blocks. Errors while reading (the SDKs do not wrap
@@ -333,6 +348,71 @@ class _HostedChatAPI:
             raise LLMError(f"{self.name} returned an empty completion.")
         return text
 
+    def _usage_of_chunk(self, chunk: Any) -> Any:
+        """Usage carried by a stream chunk, if any (OpenAI-style: on the last chunk, or a running
+        total on every chunk; the last one seen wins)."""
+        return getattr(chunk, "usage", None)
+
+    def _stream_options(self) -> dict[str, Any]:
+        return {"stream_options": {"include_usage": True}}
+
+    # ── the three call shapes, each metered ──
+
+    def complete(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> str:
+        chat = _to_chat(messages)
+        with meter.llm_call(self.name, self.model, "complete", meter.prompt_chars(chat), task) as call:
+            resp = self._create(call, messages=chat, max_tokens=int(max_tokens), temperature=float(temperature))
+            call.set_usage(getattr(resp, "usage", None))
+            call.finish_reason = _finish_reason(resp)
+            text = self._text(resp)
+            call.add_text(text)
+            return text
+
+    def stream(
+        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
+    ) -> Iterator[str]:
+        chat = _to_chat(messages)
+        with meter.llm_call(self.name, self.model, "stream", meter.prompt_chars(chat), task) as call:
+            resp = self._create(
+                call, messages=chat, max_tokens=int(max_tokens), temperature=float(temperature), stream=True,
+                **self._stream_options(),
+            )  # fmt: skip
+
+            def deltas() -> Iterator[str]:
+                for chunk in resp:
+                    call.set_usage(self._usage_of_chunk(chunk))
+                    if chunk.choices:
+                        choice = chunk.choices[0]
+                        call.finish_reason = getattr(choice, "finish_reason", None) or call.finish_reason
+                        text = choice.delta.content or ""
+                        call.add_text(text)
+                        yield text
+
+            yield from self._guard_stream(resp, deltas())
+
+    def complete_with_tools(
+        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
+    ) -> AssistantTurn:
+        chars = meter.prompt_chars(messages, tools)
+        with meter.llm_call(self.name, self.model, "tools", chars, "agent") as call:
+            resp = self._create(
+                call, messages=list(messages), tools=list(tools), tool_choice="auto",
+                max_tokens=int(max_tokens), temperature=float(temperature),
+            )  # fmt: skip
+            call.set_usage(getattr(resp, "usage", None))
+            call.finish_reason = _finish_reason(resp)
+            msg = self._first_message(resp, self.name)
+            turn = AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
+            call.add_text(turn.content + json.dumps([vars(c) for c in turn.tool_calls], default=str))
+            return turn
+
+
+def _finish_reason(resp: Any) -> str | None:
+    choices = getattr(resp, "choices", None)
+    return getattr(choices[0], "finish_reason", None) if choices else None
+
 
 # ─────────────────────────────── Groq ─────────────────────────────────────────
 
@@ -352,45 +432,13 @@ class GroqProvider(_HostedChatAPI):
         client = groq.Groq(api_key=api_key, timeout=timeout, max_retries=0)
         super().__init__(groq, client, optional, timeout, max_retries, retry_max_wait)
 
-    @staticmethod
-    def _record(u: Any) -> None:
-        usage.record(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
+    def _usage_of_chunk(self, chunk: Any) -> Any:
+        # Groq reports a stream's usage on its last chunk, under x_groq.usage.
+        x_groq = getattr(chunk, "x_groq", None)
+        return getattr(x_groq, "usage", None) if x_groq is not None else None
 
-    def complete(
-        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
-    ) -> str:
-        resp = self._create(messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature))
-        self._record(getattr(resp, "usage", None))
-        return self._text(resp)
-
-    def stream(
-        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
-    ) -> Iterator[str]:
-        resp = self._create(
-            messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature), stream=True
-        )
-
-        def deltas() -> Iterator[str]:
-            for chunk in resp:
-                # Groq reports token usage on the last chunk, under x_groq.usage.
-                x_groq = getattr(chunk, "x_groq", None)
-                if x_groq is not None and getattr(x_groq, "usage", None) is not None:
-                    self._record(x_groq.usage)
-                if chunk.choices:
-                    yield chunk.choices[0].delta.content or ""
-
-        yield from self._guard_stream(resp, deltas())
-
-    def complete_with_tools(
-        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
-    ) -> AssistantTurn:
-        resp = self._create(
-            messages=list(messages), tools=list(tools), tool_choice="auto",
-            max_tokens=int(max_tokens), temperature=float(temperature),
-        )  # fmt: skip
-        self._record(getattr(resp, "usage", None))
-        msg = self._first_message(resp, self.name)
-        return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
+    def _stream_options(self) -> dict[str, Any]:
+        return {}
 
 
 # ─────────────────────────── OpenAI-compatible ────────────────────────────────
@@ -430,56 +478,9 @@ class OpenAICompatProvider(_HostedChatAPI):
         if wait > 0:
             time.sleep(wait)
 
-    def _create(self, **kwargs: Any) -> Any:
+    def _create(self, call: meter.Call, **kwargs: Any) -> Any:
         self._pace()
-        return super()._create(**kwargs)
-
-    @staticmethod
-    def _record(u: Any) -> None:
-        if u is not None:
-            usage.record(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
-
-    def complete(
-        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
-    ) -> str:
-        resp = self._create(messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature))
-        self._record(getattr(resp, "usage", None))
-        return self._text(resp)
-
-    def stream(
-        self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
-    ) -> Iterator[str]:
-        resp = self._create(
-            messages=_to_chat(messages), max_tokens=int(max_tokens), temperature=float(temperature),
-            stream=True, stream_options={"include_usage": True},
-        )  # fmt: skip
-
-        final_usage: list[Any] = [None]
-
-        def deltas() -> Iterator[str]:
-            for chunk in resp:
-                # Some providers (Cerebras) send usage on the last chunk only; others (Gemini)
-                # send the running total on every chunk. Keep the last one, record it once.
-                if getattr(chunk, "usage", None) is not None:
-                    final_usage[0] = chunk.usage
-                if chunk.choices:
-                    yield chunk.choices[0].delta.content or ""
-
-        try:
-            yield from self._guard_stream(resp, deltas())
-        finally:
-            self._record(final_usage[0])  # one call, even if the consumer stopped early
-
-    def complete_with_tools(
-        self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
-    ) -> AssistantTurn:
-        resp = self._create(
-            messages=list(messages), tools=list(tools), tool_choice="auto",
-            max_tokens=int(max_tokens), temperature=float(temperature),
-        )  # fmt: skip
-        self._record(getattr(resp, "usage", None))
-        msg = self._first_message(resp, self.name)
-        return AssistantTurn(strip_reasoning(msg.content or ""), _parse_tool_calls(msg.tool_calls or []))
+        return super()._create(call, **kwargs)
 
 
 COMPAT_PROVIDERS = ("cerebras", "gemini", "mistral", "openai")
@@ -505,6 +506,7 @@ class LocalQwenProvider:
         if not path.exists():
             raise FileNotFoundError(f"Local model directory not found: {model_dir}")
         self.device = device
+        self.model = path.name
         self.max_input_tokens = max_input_tokens
         self.enable_thinking = enable_thinking
         self._lock = threading.Lock()  # generate() is not safe to run concurrently on one model
@@ -523,7 +525,9 @@ class LocalQwenProvider:
         self._model = model.to(device).eval()
         self._tokenizer = tokenizer
 
-    def _generate(self, chat: list[ChatMessage], max_tokens: int, temperature: float, **template_kw: Any) -> str:
+    def _generate(
+        self, call: meter.Call, chat: list[ChatMessage], max_tokens: int, temperature: float, **template_kw: Any
+    ) -> str:
         import torch
 
         left = usage.time_left()
@@ -552,13 +556,15 @@ class LocalQwenProvider:
                 out = self._model.generate(**encoded, **kw)
         except (RuntimeError, ValueError) as exc:
             raise LLMError(f"Local generation failed: {exc}") from exc
-        usage.record(n, int(out.shape[-1]) - n)
+        call.set_counts(n, int(out.shape[-1]) - n)
         return strip_reasoning(str(tok.decode(out[0][n:], skip_special_tokens=True)))
 
     def complete(
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
-        text = self._generate(_to_chat(messages), max_tokens, temperature)
+        chat = _to_chat(messages)
+        with meter.llm_call(self.name, self.model, "complete", meter.prompt_chars(chat), task) as call:
+            text = self._generate(call, chat, max_tokens, temperature)
         if not text:
             raise LLMError("Local model returned an empty completion.")
         return text
@@ -571,7 +577,8 @@ class LocalQwenProvider:
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
     ) -> AssistantTurn:
-        text = self._generate(list(messages), max_tokens, temperature, tools=list(tools))
+        with meter.llm_call(self.name, self.model, "tools", meter.prompt_chars(messages, tools), "agent") as call:
+            text = self._generate(call, list(messages), max_tokens, temperature, tools=list(tools))
         calls = []
         # Qwen chat templates emit <tool_call>{"name": ..., "arguments": {...}}</tool_call>
         for i, m in enumerate(re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.S)):
@@ -597,11 +604,18 @@ class MockProvider:
     """
 
     name = "mock"
+    model = "mock"
 
     def complete(
         self, messages: Sequence[Message], max_tokens: int, temperature: float, task: str | None = None
     ) -> str:
-        usage.record(sum(len(c) for _, c in messages) // 4, 20)
+        with meter.llm_call(self.name, self.model, "complete", meter.prompt_chars(messages), task) as call:
+            text = self._answer(messages, task)
+            call.add_text(text)  # no usage report: the meter estimates and flags it
+            return text
+
+    @staticmethod
+    def _answer(messages: Sequence[Message], task: str | None) -> str:
         user = messages[-1][1] if messages else ""
         question = _field(user, ("Query", "Original Query", "Question"))
         if task == "agent_domain_checker":
@@ -627,7 +641,13 @@ class MockProvider:
     def complete_with_tools(
         self, messages: Sequence[ChatMessage], tools: Sequence[dict[str, Any]], max_tokens: int, temperature: float
     ) -> AssistantTurn:
-        usage.record(sum(len(str(m.get("content", ""))) for m in messages) // 4, 20)
+        with meter.llm_call(self.name, self.model, "tools", meter.prompt_chars(messages, tools), "agent") as call:
+            turn = self._agent_turn(messages)
+            call.add_text(json.dumps([vars(c) for c in turn.tool_calls], default=str))
+            return turn
+
+    @staticmethod
+    def _agent_turn(messages: Sequence[ChatMessage]) -> AssistantTurn:
         tool_results = [m for m in messages if m.get("role") == "tool"]
         if not tool_results:
             question = next((str(m["content"]) for m in messages if m.get("role") == "user"), "")
@@ -662,7 +682,7 @@ class FallbackProvider:
         self._cooldown = cooldown_s
         self._resting_until = [0.0] * len(self._providers)
         self._lock = threading.Lock()
-        # Reported as the chain ("groq>cerebras"); the log says which one answered on failover.
+        # The chain ("groq>cerebras"); the provider that answered a run is in its usage (answered_by).
         self.name = ">".join(p.name for p in self._providers)
 
     def _order(self) -> list[tuple[int, LLMProvider]]:

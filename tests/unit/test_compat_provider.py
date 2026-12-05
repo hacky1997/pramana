@@ -10,7 +10,7 @@ import httpx
 import openai
 import pytest
 
-from legal_rag.llm import usage
+from legal_rag.llm import meter, usage
 from legal_rag.llm.providers import LLMError, OpenAICompatProvider, build_provider
 from tests.unit.fakes import make_settings
 
@@ -34,6 +34,10 @@ def _provider(
     fake = FakeCompletions(result)
     p._client = NS(chat=NS(completions=fake))  # type: ignore[assignment]
     return p, fake
+
+
+def _call() -> meter.Call:
+    return meter.Call("local", "m", "complete", None, 1)
 
 
 def _resp(content: str | None, tool_calls: Any = None) -> Any:
@@ -204,7 +208,7 @@ def test_local_model_template_is_told_not_to_think():
     p = LocalQwenProvider.__new__(LocalQwenProvider)
     p._tokenizer, p.enable_thinking = Tok(), False
     with pytest.raises(LLMError, match="prompt could not be built"):  # a template error is an LLM failure
-        p._generate([{"role": "user", "content": "q"}], max_tokens=8, temperature=0.0)
+        p._generate(_call(), [{"role": "user", "content": "q"}], max_tokens=8, temperature=0.0)
     assert seen["enable_thinking"] is False
 
 
@@ -391,7 +395,7 @@ def test_local_generation_stops_at_the_runs_deadline():
     p._tokenizer, p._model, p.enable_thinking, p.max_input_tokens, p.device = Tok(), Model(), False, 100, "cpu"
     p._lock = __import__("threading").Lock()
     with usage.run_scope(timeout_s=5.0), pytest.raises(LLMError, match="generation failed"):
-        p._generate([{"role": "user", "content": "q"}], max_tokens=8, temperature=0.0)
+        p._generate(_call(), [{"role": "user", "content": "q"}], max_tokens=8, temperature=0.0)
     assert 0 < seen["max_time"] <= 5.0
 
 
