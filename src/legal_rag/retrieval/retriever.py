@@ -44,6 +44,20 @@ class Explain:
     lists: dict[str, int] = field(default_factory=dict)
 
 
+_CE: dict[str, Any] = {}
+_CE_LOCK = threading.Lock()
+
+
+def _cross_encoder(name: str, device: str) -> Any:
+    with _CE_LOCK:
+        if name not in _CE:
+            from sentence_transformers import CrossEncoder
+
+            logger.info("Loading reranker %s on %s", name, device)
+            _CE[name] = CrossEncoder(name, device=device, max_length=512)
+        return _CE[name]
+
+
 def rrf(lists: Sequence[Sequence[RetrievedChunk]], k: int) -> list[RetrievedChunk]:
     """Reciprocal rank fusion (Cormack et al., 2009): score = sum of 1 / (k + rank)."""
     scores: dict[str, float] = {}
@@ -135,7 +149,21 @@ class Retriever:
             lists["dense_scoped"] = self._dense(q, n, sources=scope)
             lists["lexical_scoped"] = self._lexical(query, n, sources=scope)
         explain.lists = {k: len(v) for k, v in lists.items()}
-        return rrf([v for v in lists.values() if v], cfg.fusion_k)[:top_k]
+        fused = rrf([v for v in lists.values() if v], cfg.fusion_k)
+        if cfg.rerank_model:
+            fused = self._rerank(query, fused[: max(cfg.rerank_candidates, top_k)])
+        return fused[:top_k]
+
+    def _rerank(self, query: str, chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Order candidates by a cross-encoder's relevance score (query and passage read together)."""
+        model = _cross_encoder(str(self.config.rerank_model), self.config.device)
+        scores = model.predict([(query, c.text) for c in chunks], batch_size=16, show_progress_bar=False)
+        ranked = sorted(zip(chunks, scores, strict=True), key=lambda p: -float(p[1]))
+        out = []
+        for i, (c, s) in enumerate(ranked, start=1):
+            out.append(RetrievedChunk(id=c.id, text=c.text, score=float(s), metadata=c.metadata, rank=i,
+                                      similarity=c.similarity))  # fmt: skip
+        return out
 
     # ── steps ─────────────────────────────────────────────────────────────
 

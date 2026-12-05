@@ -178,6 +178,13 @@ class Settings(BaseSettings):
     resolve_pool: int = Field(20, ge=1, le=200)  # candidates per list when resolving documents
     # RRF constant from the original paper (Cormack et al., 2009), not a tuned knob.
     fusion_k: int = Field(60, ge=1, le=1000)
+    # Optional cross-encoder rerank of the fused candidates (e.g. BAAI/bge-reranker-base). DECISION:
+    # off. Measured on the dev split it made retrieval worse - right document at rank 1 0.913 ->
+    # 0.593, char recall@8 0.367 -> 0.220, search p50 0.34 s -> 3.0 s (evals/results/dev/
+    # dev-lbrag-rerank.json vs dev-lbrag-docs1.json): it ranks near-identical clauses of the wrong
+    # contract up, undoing the document scoping.
+    rerank_model: str | None = None
+    rerank_candidates: int = Field(50, ge=1, le=500)
     doc_head_chars: int = Field(1500, ge=100, le=20000)  # opening text kept per document (card, title search)
     lexical_max_terms: int = Field(48, ge=1, le=256)  # distinct query words sent to full-text search
     # Hybrid retrieval re-ranks a wider semantic candidate pool: max(top_k * factor, min).
