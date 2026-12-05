@@ -60,6 +60,9 @@ class ToolCall:
     name: str
     arguments: dict[str, Any]
     error: str | None = None  # set when the model emitted unparsable arguments
+    # Provider-specific fields of the call, returned unchanged on the next turn. Gemini requires
+    # its "extra_content.google.thought_signature" back on every function call (HTTP 400 otherwise).
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -71,9 +74,10 @@ class AssistantTurn:
         msg: ChatMessage = {"role": "assistant", "content": self.content}
         if self.tool_calls:
             msg["tool_calls"] = [
-                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+                {**c.extra, "id": c.id, "type": "function",
+                 "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
                 for c in self.tool_calls
-            ]
+            ]  # fmt: skip
         return msg
 
 
@@ -161,13 +165,14 @@ def _to_chat(messages: Sequence[Message]) -> list[ChatMessage]:
 def _parse_tool_calls(raw: Sequence[Any]) -> list[ToolCall]:
     calls: list[ToolCall] = []
     for c in raw:
+        extra = {k: v for k, v in (getattr(c, "model_extra", None) or {}).items() if v is not None}
         try:
             args = json.loads(c.function.arguments or "{}")
             if not isinstance(args, dict):
                 raise ValueError("arguments must be a JSON object")
-            calls.append(ToolCall(c.id, c.function.name, args))
+            calls.append(ToolCall(c.id, c.function.name, args, extra=extra))
         except (json.JSONDecodeError, ValueError) as exc:
-            calls.append(ToolCall(c.id, c.function.name, {}, error=f"invalid arguments: {exc}"))
+            calls.append(ToolCall(c.id, c.function.name, {}, error=f"invalid arguments: {exc}", extra=extra))
     return calls
 
 

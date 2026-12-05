@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from types import SimpleNamespace as NS
 from typing import Any
@@ -495,3 +496,28 @@ def test_build_provider_makes_the_chain_and_skips_fallbacks_without_keys(caplog)
 def test_unknown_fallback_provider_is_a_settings_error():
     with pytest.raises(ValueError, match="llm_fallback_providers"):
         make_settings(llm_fallback_providers="groq,anthropik")
+
+
+def test_provider_specific_tool_call_fields_go_back_on_the_next_turn():
+    """Gemini returns a thought_signature with each function call and rejects the next turn
+    without it (HTTP 400 "Function call is missing a thought_signature")."""
+    from openai.types.chat import ChatCompletionMessageToolCall
+
+    sig = {"google": {"thought_signature": "EqMBCqAB"}}
+    raw = ChatCompletionMessageToolCall.model_validate(
+        {"id": "call_1", "type": "function", "function": {"name": "search_corpus", "arguments": '{"query": "x"}'},
+         "extra_content": sig}
+    )  # fmt: skip
+    p, _ = _provider(NS(choices=[NS(message=NS(content="", tool_calls=[raw]))], usage=None))
+    turn = p.complete_with_tools([{"role": "user", "content": "q"}], [], 64, 0.0)
+    (call,) = turn.as_message()["tool_calls"]
+    assert (
+        call["extra_content"] == sig
+        and call["id"] == "call_1"
+        and json.loads(call["function"]["arguments"]) == {"query": "x"}
+    )
+    plain = ChatCompletionMessageToolCall.model_validate(
+        {"id": "c2", "type": "function", "function": {"name": "finish", "arguments": "{}"}}
+    )
+    p2, _ = _provider(NS(choices=[NS(message=NS(content="", tool_calls=[plain]))], usage=None))
+    assert set(p2.complete_with_tools([], [], 64, 0.0).as_message()["tool_calls"][0]) == {"id", "type", "function"}
