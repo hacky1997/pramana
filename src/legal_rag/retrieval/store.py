@@ -10,13 +10,14 @@ refuses a mismatch.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import chromadb
 
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import Embedder
-from legal_rag.settings import Settings
+from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
 
@@ -27,6 +28,29 @@ class EmbeddingMismatchError(RuntimeError):
 
 class IndexMissingError(RuntimeError):
     """A registered index version's collection is not in the vector DB."""
+
+
+def scan(
+    collection: Any, include: Sequence[str] = ("metadatas",), page: int | None = None
+) -> Iterator[tuple[str, str | None, dict[str, Any]]]:
+    """Every row of a collection as (id, document, metadata), read a page at a time.
+
+    The only way code here reads a whole collection: Chroma binds one SQL variable per row, so a
+    single unbounded ``get()`` fails once the index is large (seen at 55k chunks)."""
+    size = page or get_settings().scan_page_size
+    offset = 0
+    while True:
+        got = collection.get(include=list(include), limit=size, offset=offset)
+        ids = got["ids"]
+        if not ids:
+            return
+        docs = got.get("documents") or [None] * len(ids)
+        metas = got.get("metadatas") or [{}] * len(ids)
+        for cid, doc, meta in zip(ids, docs, metas, strict=True):
+            yield cid, doc, dict(meta or {})
+        if len(ids) < size:
+            return
+        offset += size
 
 
 def collection_name(base: str, model_name: str) -> str:

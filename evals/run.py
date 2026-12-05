@@ -359,8 +359,9 @@ def main() -> None:
         graph = create_agentic_rag_graph(settings, collection, embedder, load_prompt_templates())
         labels = None
         if any(i.kind == "statute_id" for i in items):
-            metas = collection.get(include=["metadatas"])["metadatas"] or []
-            labels = {section_of(str(m.get("source", ""))) for m in metas}
+            from legal_rag.retrieval.store import scan
+
+            labels = {section_of(str(m.get("source", ""))) for _, _, m in scan(collection)}
         from legal_rag.obs import langfuse
 
         langfuse.setup(settings)

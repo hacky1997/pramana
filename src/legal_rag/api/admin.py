@@ -26,6 +26,7 @@ from legal_rag.api.service import rag_service
 from legal_rag.ingest.readers import SUPPORTED_EXTENSIONS
 from legal_rag.obs import metrics
 from legal_rag.obs.logging import get_logger
+from legal_rag.retrieval.store import scan
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -167,7 +168,7 @@ def documents(who: str = Depends(admin)) -> dict[str, Any]:
     """Documents in the active index: chunks, content hash, who added them and when."""
     collection = rag_service.current().collection
     docs: dict[str, dict[str, Any]] = {}
-    for meta in collection.get(include=["metadatas"])["metadatas"] or []:
+    for _, _, meta in scan(collection):
         if not meta:
             continue
         d = docs.setdefault(str(meta.get("source")), {"document": meta.get("source"), "chunks": 0})

@@ -16,6 +16,7 @@ from typing import Any
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.retrieval.search import RetrievedChunk, hybrid_retrieve, score_chunks
+from legal_rag.retrieval.store import scan
 from legal_rag.settings import Settings
 from legal_rag.web.search import web_search
 
@@ -130,10 +131,9 @@ class ProvisionIndex:
         count = int(self._collection.count())
         if count == self._count:
             return
-        got = self._collection.get(include=["documents", "metadatas"])
         self._rows = [
-            RetrievedChunk(id=cid, text=doc or "", score=0.0, metadata=dict(meta or {}))
-            for cid, doc, meta in zip(got["ids"], got["documents"] or [], got["metadatas"] or [], strict=True)
+            RetrievedChunk(id=cid, text=doc or "", score=0.0, metadata=meta)
+            for cid, doc, meta in scan(self._collection, ("documents", "metadatas"))
         ]
         self._count = count
 

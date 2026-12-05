@@ -32,7 +32,7 @@ from legal_rag.ingest.readers import list_corpus_files, read_source_text
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import load_embedder
 from legal_rag.retrieval.registry import IndexConfigError, IndexRegistry, index_fingerprint, version_name
-from legal_rag.retrieval.store import open_collection, resolve_index
+from legal_rag.retrieval.store import open_collection, resolve_index, scan
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -65,7 +65,7 @@ def _check_same_corpus(collection: Any, identity: dict[str, str], current_source
     else:
         if collection.count() == 0:
             return
-        sources = {str(m.get("source")) for m in collection.get(include=["metadatas"])["metadatas"] or [] if m}
+        sources = {str(m.get("source")) for _, _, m in scan(collection) if m}
         if sources & current_sources:
             return
         built_from = f"files like {sorted(sources)[0]!r}"
@@ -330,12 +330,7 @@ def _ingest_locked(
         sys.exit(0)
 
     # Files that were deleted or renamed since the last run: drop all their chunks.
-    indexed = collection.get(include=["metadatas"])
-    orphans = [
-        cid
-        for cid, meta in zip(indexed["ids"], indexed["metadatas"] or [], strict=True)
-        if (meta or {}).get("source") not in current_sources
-    ]
+    orphans = [cid for cid, _, meta in scan(collection) if meta.get("source") not in current_sources]
     if orphans:
         collection.delete(ids=orphans)
         logger.info("Removed %d chunks from files no longer in the corpus", len(orphans))

@@ -123,7 +123,7 @@ class IngestWorker:
     def _execute(job: Job, config: Settings) -> None:
         from legal_rag.ingest.pipeline import delete_document, ingest_file, run_ingest
         from legal_rag.retrieval.registry import IndexRegistry
-        from legal_rag.retrieval.store import open_version, resolve_index
+        from legal_rag.retrieval.store import open_version, resolve_index, scan
 
         registry = IndexRegistry(config.vector_db_dir)
         path = Path(config.corpus_dir) / job.document
@@ -153,6 +153,6 @@ class IngestWorker:
                 if res.status in {"READ ERROR", "NO TEXT"}:
                     raise ValueError(f"{job.document}: {res.status.lower()}")
                 job.chunks_added, job.chunks_unchanged, job.chunks_removed = res.ingested, res.skipped, res.removed
-            sources = {str(m.get("source")) for m in collection.get(include=["metadatas"])["metadatas"] or [] if m}
+            sources = {str(m.get("source")) for _, _, m in scan(collection) if m}
             registry.update(name, chunks=collection.count(), docs=len(sources),
                             last_ingest_at=datetime.now(UTC).isoformat(timespec="seconds"))  # fmt: skip

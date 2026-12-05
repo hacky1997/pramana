@@ -172,6 +172,9 @@ class Settings(BaseSettings):
     # Chunks written to the vector store per call (Chroma caps a batch; long merger agreements
     # produce ~700 chunks per file).
     ingest_write_batch: int = Field(1000, ge=1, le=5000)
+    # Rows per page when reading a whole collection. Chroma binds one SQL variable per row, so an
+    # unpaged read fails on a real corpus ("too many SQL variables" at ~55k chunks).
+    scan_page_size: int = Field(5000, ge=1, le=20000)
     # Document type per corpus folder (longest matching prefix of the corpus-relative path);
     # stored on every chunk and used to filter and report by type. Unlisted: the top folder.
     doc_types: dict[str, str] = Field(default_factory=lambda: {
