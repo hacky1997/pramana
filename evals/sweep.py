@@ -5,7 +5,7 @@ grid point, so defaults are chosen from measurements, not guesses.
 
     uv run python -m evals.sweep --dataset evals/datasets/derived.jsonl --corpus data/corpus
     uv run python -m evals.sweep --dataset evals/datasets/external/iltur_lsi_test.jsonl \\
-        --corpus data/external/iltur_lsi/corpus --name iltur-lsi
+        --corpus data/kb --name iltur-lsi
 
 top_k is not swept separately: every metric is reported at k = 1, 3, 5, 10 from one ranking,
 so the smallest k that reaches the recall you need can be read off the table.

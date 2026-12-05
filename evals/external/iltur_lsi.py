@@ -8,9 +8,10 @@ Source: Exploration-Lab/IL-TUR, config "lsi" (Joshi et al., ACL 2024), licence C
 Documents: the 100 Indian Penal Code sections of the task. Queries: case facts from judgments.
 Labels: the sections each judgment cites - written by the court, not by an LLM.
 
-The data is NOT committed (licence): statutes go to data/external/iltur_lsi/corpus/, the sampled
-items to evals/datasets/external/iltur_lsi_test.jsonl. Only the sampled ids are committed
-(evals/datasets/iltur_lsi_test_ids.txt), so a run is reproducible from the public dataset.
+The data is NOT committed (licence): statutes go to the knowledge base (data/kb/ipc/, next to the
+LegalBench-RAG documents), the sampled items to evals/datasets/external/iltur_lsi_test.jsonl. Only
+the sampled ids are committed (evals/datasets/iltur_lsi_test_ids.txt, and a 25-item subset for
+end-to-end LLM runs, iltur_lsi_full_ids.txt), so a run is reproducible from the public dataset.
 
 Note: IL-TUR scores LSI as multi-label classification (macro-F1). Here it is used as a
 retrieval task (recall@k of the cited sections), so numbers are not comparable with the paper.
@@ -28,9 +29,11 @@ from typing import Any
 from evals.schema import EvalItem, GoldPassage, write_dataset
 
 REPO = "Exploration-Lab/IL-TUR"
-CORPUS = Path("data/external/iltur_lsi/corpus")
+CORPUS = Path("data/kb")  # the knowledge-base root (CORPUS_DIR); statutes land in ipc/
 DATASET = Path("evals/datasets/external/iltur_lsi_test.jsonl")
 IDS = Path("evals/datasets/iltur_lsi_test_ids.txt")
+FULL_IDS = Path("evals/datasets/iltur_lsi_full_ids.txt")
+FULL_N = 25
 SEED = 20261201
 
 
@@ -87,10 +90,14 @@ def build(n: int) -> list[EvalItem]:
                 source=f"{REPO}:lsi/test",
                 source_id=qid,
                 annotation_provenance="human:iltur-lsi-court-citations",
+                group="iltur/lsi",
             )
         )
     DATASET.parent.mkdir(parents=True, exist_ok=True)
     write_dataset(DATASET, items)
+    if not FULL_IDS.exists():
+        pick = random.Random(f"{SEED}:full").sample(sorted(i.id for i in items), FULL_N)  # noqa: S311
+        FULL_IDS.write_text("\n".join(sorted(pick)) + "\n", encoding="utf-8")
     return items
 
 
@@ -146,7 +153,9 @@ def main() -> None:
     items = build(args.n)
     if args.prior:
         print(f"prior baseline -> {prior_baseline()}")
-    print(f"{len(list(CORPUS.rglob('*.txt')))} statutes -> {CORPUS}\n{len(items)} items -> {DATASET}\nids -> {IDS}")
+    n_statutes = len(list((CORPUS / "ipc").rglob("*.txt")))
+    print(f"{n_statutes} statutes -> {CORPUS / 'ipc'}")
+    print(f"{len(items)} items -> {DATASET}\nids -> {IDS}")
 
 
 if __name__ == "__main__":

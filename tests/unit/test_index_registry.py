@@ -186,8 +186,8 @@ def test_unchanged_files_are_not_read_again(tmp_path, ingest, monkeypatch):
     cfg = _cfg(tmp_path)
     ingest.run_ingest(cfg, show_table=False)
     reads: list[str] = []
-    real = ingest.read_file
-    monkeypatch.setattr(ingest, "read_file", lambda p: reads.append(p) or real(p))
+    real = ingest.read_source_text
+    monkeypatch.setattr(ingest, "read_source_text", lambda p: reads.append(p) or real(p))
 
     ingest.run_ingest(cfg, show_table=False)
     assert reads == []  # same bytes: skipped before reading or chunking
@@ -212,7 +212,7 @@ def test_chunks_indexed_before_doc_hashes_get_one_so_the_next_run_skips_the_file
     ingest.run_ingest(cfg, show_table=False)  # reads the file once, embeds nothing, records the hash
     assert all("doc_hash" in m for m in col.get(include=["metadatas"])["metadatas"])
     reads: list[str] = []
-    monkeypatch.setattr(ingest, "read_file", lambda p: reads.append(p) or "")
+    monkeypatch.setattr(ingest, "read_source_text", lambda p: reads.append(p) or "")
     ingest.run_ingest(cfg, show_table=False)
     assert reads == []
 

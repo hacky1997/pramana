@@ -49,6 +49,21 @@ def read_file(path: str) -> str:
     return text
 
 
+def read_source_text(path: str) -> str:
+    """The text that chunk offsets refer to.
+
+    Plain text and Markdown are returned as stored (line endings normalised by Python, nothing
+    else changed), so a chunk's (start, end) indexes the file a reader opens; whitespace cleaning
+    would shift every offset. PDF and DOCX have no stable character positions of their own:
+    their extracted, cleaned text is the reference."""
+    file_path = Path(path)
+    if file_path.suffix.lower() in (".txt", ".md"):
+        if not file_path.exists():
+            raise FileNotFoundError(f"File not found: {path}")
+        return file_path.read_text(encoding="utf-8", errors="replace")
+    return read_file(path)
+
+
 def _read_pdf(path: Path) -> str:
     """Extract text from a PDF using pdfminer.six."""
     from pdfminer.high_level import extract_text

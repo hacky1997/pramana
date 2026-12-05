@@ -147,7 +147,8 @@ class IngestWorker:
                 res = ingest_file(
                     collection, embedder, path, job.document, strategy=str(fingerprint["chunking_strategy"]),
                     chunk_size=int(fingerprint["chunk_size"]), overlap=int(fingerprint["chunk_overlap"]),
-                    provenance={"uploaded_by": job.submitted_by},
+                    provenance={"uploaded_by": job.submitted_by}, doc_types=config.doc_types,
+                    write_batch=config.ingest_write_batch,
                 )  # fmt: skip
                 if res.status in {"READ ERROR", "NO TEXT"}:
                     raise ValueError(f"{job.document}: {res.status.lower()}")

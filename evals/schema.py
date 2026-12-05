@@ -8,7 +8,9 @@ Ground truth rules (enforced here, not by convention):
   * relevance is defined by *quotes* that must appear in a retrieved chunk, so
     labels survive re-chunking and re-embedding (chunk ids do not) - or, for
     external datasets labelled at document level (IL-TUR statute identification),
-    by the source document itself (``match="document"``).
+    by the source document itself (``match="document"``), or for datasets labelled with
+    character spans (LegalBench-RAG) by those spans (``match="span"``): a chunk is relevant
+    by how many gold characters it covers, using the offsets stored with every chunk.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-Kind = Literal["lookup", "factual", "multi_hop", "comparison", "off_topic", "statute_id"]
+Kind = Literal["lookup", "factual", "multi_hop", "comparison", "off_topic", "statute_id", "span_retrieval"]
 
 _PROVENANCE_RE = re.compile(r"^(derived:[a-z0-9_.:@-]+|human:[A-Za-z0-9_.-]+)$")
 
@@ -29,8 +31,10 @@ _PROVENANCE_RE = re.compile(r"^(derived:[a-z0-9_.:@-]+|human:[A-Za-z0-9_.-]+)$")
 class GoldPassage(BaseModel):
     source: str = Field(..., description="corpus-relative path, e.g. legal/legal_doc_ip_law.txt")
     quotes: list[str] = Field(default_factory=list, description="any one appearing in a chunk marks it relevant")
-    # "quote": a chunk is relevant if it contains a quote; "document": any chunk of the source is.
-    match: Literal["quote", "document"] = "quote"
+    # "quote": a chunk is relevant if it contains a quote; "document": any chunk of the source is;
+    # "span": relevance is character overlap with these [start, end) spans of the source text.
+    match: Literal["quote", "document", "span"] = "quote"
+    spans: list[tuple[int, int]] = Field(default_factory=list)
 
     @field_validator("quotes")
     @classmethod
@@ -44,8 +48,15 @@ class GoldPassage(BaseModel):
     def _quotes_match_mode(self) -> GoldPassage:
         if self.match == "quote" and not self.quotes:
             raise ValueError("quote-matched passages need at least one quote")
-        if self.match == "document" and self.quotes:
-            raise ValueError("document-matched passages must not carry quotes")
+        if self.match != "quote" and self.quotes:
+            raise ValueError(f"{self.match}-matched passages must not carry quotes")
+        if self.match == "span":
+            if not self.spans:
+                raise ValueError("span-matched passages need at least one span")
+            if any(not 0 <= s < e for s, e in self.spans):
+                raise ValueError(f"spans must be [start, end) with 0 <= start < end: {self.spans}")
+        elif self.spans:
+            raise ValueError("only span-matched passages carry spans")
         return self
 
 
@@ -61,6 +72,8 @@ class EvalItem(BaseModel):
     source: str
     source_id: str
     annotation_provenance: str
+    # Reporting group (e.g. "legalbench/cuad"): results are broken down, and macro-averaged, by it.
+    group: str | None = None
 
     @field_validator("annotation_provenance")
     @classmethod

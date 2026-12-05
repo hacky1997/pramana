@@ -487,6 +487,57 @@ def chunk_llm_boundary(text: str, chunk_size: int, chunk_overlap: int) -> list[s
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Offsets: where each chunk sits in the source text
+# ─────────────────────────────────────────────────────────────────────────────
+
+_WORD_RE = re.compile(r"\S+")
+
+
+def align_chunks(text: str, chunks: list[str]) -> list[tuple[int, int] | None]:
+    """The (start, end) character span of each chunk in ``text``, or None where it cannot be placed.
+
+    Every strategy keeps the source's words, in order, and only changes the whitespace between
+    them (heading breaks, space-joined merges, overlap). So a chunk is located by its word
+    sequence, and ``text[start:end]`` is the verbatim source passage - original line breaks
+    included - that a citation can point to. Chunks advance through the text; with overlap the
+    next chunk starts inside the previous one, so the search resumes just after the previous
+    chunk's start. A chunk whose words were altered (a mid-word character split of a run with no
+    whitespace) gets None and is indexed as before, without offsets.
+    """
+    import bisect
+
+    tokens = [(m.start(), m.end()) for m in _WORD_RE.finditer(text)]
+    words = [text[a:b] for a, b in tokens]
+    positions: dict[str, list[int]] = {}
+    for i, w in enumerate(words):
+        positions.setdefault(w, []).append(i)
+
+    def find(seq: list[str], lo: int) -> int | None:
+        cands = positions.get(seq[0], [])
+        for p in cands[bisect.bisect_left(cands, lo) :]:
+            if words[p : p + len(seq)] == seq:
+                return p
+        return None
+
+    spans: list[tuple[int, int] | None] = []
+    lo = 0
+    for chunk in chunks:
+        seq = chunk.split()
+        if not seq:
+            spans.append(None)
+            continue
+        p = find(seq, lo)
+        if p is None:
+            p = find(seq, 0)  # out of order (a strategy that reorders): search the whole text
+        if p is None:
+            spans.append(None)
+            continue
+        spans.append((tokens[p][0], tokens[p + len(seq) - 1][1]))
+        lo = p + 1
+    return spans
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Registry
 # ─────────────────────────────────────────────────────────────────────────────
 

@@ -169,6 +169,15 @@ class Settings(BaseSettings):
     chunk_size: int = Field(256, ge=32)
     chunk_overlap: int = Field(32, ge=0)
     chunking_strategy: ChunkingStrategy = "recursive"
+    # Chunks written to the vector store per call (Chroma caps a batch; long merger agreements
+    # produce ~700 chunks per file).
+    ingest_write_batch: int = Field(1000, ge=1, le=5000)
+    # Document type per corpus folder (longest matching prefix of the corpus-relative path);
+    # stored on every chunk and used to filter and report by type. Unlisted: the top folder.
+    doc_types: dict[str, str] = Field(default_factory=lambda: {
+        "legalbench/cuad": "contract", "legalbench/maud": "merger_agreement", "legalbench/contractnli": "nda",
+        "legalbench/privacy_qa": "privacy_policy", "ipc": "statute",
+    })  # fmt: skip
     # Index the corpus at server start (idempotent: unchanged chunks are skipped). On in Docker.
     auto_ingest: bool = False
 

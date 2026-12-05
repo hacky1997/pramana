@@ -33,7 +33,9 @@ logger = get_logger(__name__)
 
 # Bump when chunk text or metadata produced for the same settings changes (reader, chunker,
 # normalisation): every index then gets a new fingerprint and must be rebuilt.
-INDEX_SCHEMA_VERSION = 1
+# 2: chunks are verbatim source passages with start_char/end_char and doc_type (was: whitespace-
+#    normalised text, no offsets).
+INDEX_SCHEMA_VERSION = 2
 
 REGISTRY_FILE = "index_registry.json"
 LOCK_FILE = ".writer.lock"

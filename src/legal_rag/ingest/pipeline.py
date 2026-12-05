@@ -27,8 +27,8 @@ from chromadb.api.types import Metadata
 from rich.console import Console
 from rich.table import Table
 
-from legal_rag.ingest.chunking import get_chunker
-from legal_rag.ingest.readers import list_corpus_files, read_file
+from legal_rag.ingest.chunking import align_chunks, get_chunker
+from legal_rag.ingest.readers import list_corpus_files, read_source_text
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import load_embedder
 from legal_rag.retrieval.registry import IndexConfigError, IndexRegistry, index_fingerprint, version_name
@@ -115,12 +115,26 @@ class FileResult:
                 f"{elapsed:.2f}s")  # fmt: skip
 
 
+def doc_type_of(rel: str, doc_types: dict[str, str] | None = None) -> str:
+    """The document type of a corpus-relative path: the longest DOC_TYPES prefix that matches,
+    else the top-level folder ("" for a file at the corpus root)."""
+    for prefix in sorted(doc_types or {}, key=len, reverse=True):
+        if rel == prefix or rel.startswith(prefix.rstrip("/") + "/"):
+            return (doc_types or {})[prefix]
+    return rel.split("/", 1)[0] if "/" in rel else ""
+
+
 def ingest_file(
     collection: Any, embedder: Any, path: str | Path, rel: str, *, strategy: str, chunk_size: int, overlap: int,
-    force: bool = False, provenance: dict[str, str] | None = None,
+    force: bool = False, provenance: dict[str, str] | None = None, doc_types: dict[str, str] | None = None,
+    write_batch: int = 1000,
 ) -> FileResult:  # fmt: skip
     """Index one file as ``rel`` (its corpus-relative path). Never raises for a bad file:
-    a read failure is reported in the result and the file's existing chunks are kept."""
+    a read failure is reported in the result and the file's existing chunks are kept.
+
+    Each chunk is stored as the verbatim passage of the source text it covers, with its
+    character span (``start_char``/``end_char``, -1 when it cannot be placed) and the
+    document's type, so a citation points to an exact place in the document."""
     result = FileResult(rel)
     doc_hash = _file_hash(path)
     existing = collection.get(where={"source": rel}, include=["metadatas"])
@@ -130,7 +144,7 @@ def ingest_file(
         return result  # same bytes, same index settings: nothing to read, chunk or embed
 
     try:
-        text = read_file(str(path))
+        text = read_source_text(str(path))
     except (OSError, ValueError, RuntimeError) as exc:
         logger.error("Failed to read %s: %s", rel, exc)
         result.status = "READ ERROR"
@@ -141,17 +155,21 @@ def ingest_file(
         result.status = "NO TEXT"
         return result
 
+    spans = align_chunks(text, chunks)
     existing_meta = {cid: dict(meta or {}) for cid, meta in pairs}
     extra = {"doc_hash": doc_hash, "ingested_at": datetime.now(UTC).isoformat(timespec="seconds"),
-             **(provenance or {})}  # fmt: skip
+             "doc_type": doc_type_of(rel, doc_types), **(provenance or {})}  # fmt: skip
     ids: list[str] = []
     texts: list[str] = []
     metas: list[Metadata] = []
     touch_ids: list[str] = []
     touch_metas: list[Metadata] = []
-    for i, chunk in enumerate(chunks):
+    embed_texts: list[str] = []
+    for i, (chunk, span) in enumerate(zip(chunks, spans, strict=True)):
+        stored = text[span[0] : span[1]] if span else chunk  # the verbatim passage when it can be placed
+        start, end = span or (-1, -1)
         doc_id = compute_doc_id(rel, i)
-        h = _content_hash(chunk)
+        h = _content_hash(f"{start}:{end}:{stored}")
         old = existing_meta.get(doc_id)
         if not force and old is not None and old.get("content_hash") == h:
             result.skipped += 1
@@ -160,10 +178,12 @@ def ingest_file(
                 touch_metas.append({**old, "doc_hash": doc_hash})
             continue
         ids.append(doc_id)
-        texts.append(chunk)
+        texts.append(stored)
+        embed_texts.append(chunk)  # what the chunker produced: whitespace-normalised, same words
         metas.append({
             "source": rel, "chunk_index": i, "strategy": strategy, "chunk_size": chunk_size,
-            "char_count": len(chunk), "word_count": len(chunk.split()), "content_hash": h, **extra,
+            "char_count": len(stored), "word_count": len(chunk.split()), "content_hash": h,
+            "start_char": start, "end_char": end, **extra,
         })  # fmt: skip
 
     # Chunks left over from an earlier, longer chunking of this file.
@@ -175,8 +195,10 @@ def ingest_file(
     if touch_ids:
         collection.update(ids=touch_ids, metadatas=touch_metas)
     if texts:
-        embeddings = embedder.embed_documents(texts)
-        collection.upsert(ids=ids, embeddings=embeddings.tolist(), documents=texts, metadatas=metas)
+        embeddings = embedder.embed_documents(embed_texts).tolist()
+        for a in range(0, len(ids), write_batch):  # the vector store caps a single write
+            b = a + write_batch
+            collection.upsert(ids=ids[a:b], embeddings=embeddings[a:b], documents=texts[a:b], metadatas=metas[a:b])
         result.ingested = len(texts)
     return result
 
@@ -296,7 +318,8 @@ def _ingest_locked(
             rel = Path(filepath).resolve().relative_to(corpus_root).as_posix()
             t0 = time.time()
             res = ingest_file(collection, embedder, filepath, rel, strategy=strategy, chunk_size=chunk_size,
-                              overlap=overlap, force=force)  # fmt: skip
+                              overlap=overlap, force=force, doc_types=config.doc_types,
+                              write_batch=config.ingest_write_batch)  # fmt: skip
             elapsed = time.time() - t0
             if res.status != "unchanged":
                 logger.info("%s: ingested %d, skipped %d, removed %d stale in %.2fs", rel, res.ingested,

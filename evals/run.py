@@ -24,6 +24,7 @@ from typing import Any
 
 from evals.metrics import (
     KS,
+    SPAN_KS,
     Ranked,
     answer_point_coverage,
     mean,
@@ -32,6 +33,7 @@ from evals.metrics import (
     percentile,
     retrieval_scores,
     set_prf,
+    span_scores,
 )
 from evals.schema import EvalItem, load_dataset
 
@@ -61,6 +63,31 @@ def section_of(source: str) -> str:
     return Path(source).stem.replace("_", " ")
 
 
+def ranked(chunks: Sequence[Any]) -> list[Ranked]:
+    """Retrieved chunks as the metrics see them: source, text and character span."""
+    out = []
+    for c in chunks:
+        m = c.metadata or {}
+        out.append(Ranked(str(m.get("source", "")), c.text, int(m.get("start_char", -1)), int(m.get("end_char", -1))))
+    return out
+
+
+def has_spans(item: EvalItem) -> bool:
+    return any(p.match == "span" for p in item.gold_passages)
+
+
+def redact_answers(rows: list[dict[str, Any]], dataset: str) -> dict[str, str]:
+    """For a licensed (external) dataset: take the answer text out of the rows (answers quote the
+    documents) and return it by item id, for the git-ignored sidecar; rows keep its length."""
+    if "/external/" not in Path(dataset).as_posix():
+        return {}
+    answers = {r["id"]: r.pop("answer") for r in rows if "answer" in r}
+    for r in rows:
+        if r["id"] in answers:
+            r["answer_chars"] = len(answers[r["id"]])
+    return answers
+
+
 def is_provider_error(error: str | None) -> bool:
     return bool(error and _PROVIDER_ERROR.search(error))
 
@@ -78,8 +105,11 @@ def _sha256(path: str) -> str:
 
 def _summarise(rows: Sequence[dict[str, Any]], keys: Sequence[str]) -> dict[str, Any]:
     by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_group: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in rows:
         by_kind[r["kind"]].append(r)
+        if r.get("group"):
+            by_group[r["group"]].append(r)
 
     def agg(group: Sequence[dict[str, Any]]) -> dict[str, Any]:
         out: dict[str, Any] = {"n": len(group)}
@@ -93,7 +123,16 @@ def _summarise(rows: Sequence[dict[str, Any]], keys: Sequence[str]) -> dict[str,
             out["latency_p95_s"] = round(percentile(lat, 95), 3)
         return out
 
-    return {"overall": agg(rows), "by_kind": {k: agg(v) for k, v in sorted(by_kind.items())}}
+    out: dict[str, Any] = {"overall": agg(rows), "by_kind": {k: agg(v) for k, v in sorted(by_kind.items())}}
+    if by_group:
+        groups = {g: agg(v) for g, v in sorted(by_group.items())}
+        out["by_group"] = groups
+        # Every group weighs the same, however many items it has (LegalBench-RAG reports this way).
+        out["macro_over_groups"] = {
+            k: round(mean([g[k] for g in groups.values() if k in g]), 4) for k in keys
+            if any(k in g for g in groups.values())
+        }  # fmt: skip
+    return out
 
 
 def run_retrieval(items: Sequence[EvalItem], search: Callable[[str], list[Ranked]]) -> list[dict[str, Any]]:
@@ -102,15 +141,19 @@ def run_retrieval(items: Sequence[EvalItem], search: Callable[[str], list[Ranked
         if item.kind == "off_topic":
             continue
         t0 = time.perf_counter()
-        ranked = search(item.query)
-        scores = retrieval_scores(item, ranked)
+        hits = search(item.query)
+        latency = time.perf_counter() - t0
+        scores = retrieval_scores(item, hits)
+        if has_spans(item):
+            scores.update(span_scores(item, hits))
         rows.append(
             {
                 "id": item.id,
                 "kind": item.kind,
+                "group": item.group,
                 **scores,
-                "latency_s": round(time.perf_counter() - t0, 4),
-                "top_sources": [r.source for r in ranked[:5]],
+                "latency_s": round(latency, 4),
+                "top_sources": [r.source for r in hits[:5]],
             }
         )
     return rows
@@ -131,19 +174,29 @@ def run_full(
         final = invoke(STATUTE_QUESTION.format(facts=item.query) if statute else item.query)
         latency = time.perf_counter() - t0
         answer = str(final.get("generation", ""))
-        evidence = [Ranked(str(c.metadata.get("source", "")), c.text) for c in final.get("evidence", [])]
+        evidence_chunks = list(final.get("evidence", []))
+        evidence = ranked(evidence_chunks)
         verdict = final.get("verdict", "")
+        u = final["usage"]
         row: dict[str, Any] = {
             "id": item.id,
             "kind": item.kind,
+            "group": item.group,
             "answer": answer,
             "path": final.get("path", ""),
             "route_reason": final.get("route_reason", ""),
             "verdict": verdict,
             "tools": [e["tool"] for e in final.get("tool_log", [])],
             "latency_s": round(latency, 3),
-            "llm_calls": final["usage"]["llm_calls"],
-            "tokens": final["usage"]["prompt_tokens"] + final["usage"]["completion_tokens"],
+            "llm_calls": u["llm_calls"],
+            "tokens": u["prompt_tokens"] + u["completion_tokens"],
+            "prompt_tokens": u["prompt_tokens"],
+            "completion_tokens": u["completion_tokens"],
+            "tokens_by_model": {
+                m: v["prompt_tokens"] + v["completion_tokens"] for m, v in u.get("by_model", {}).items()
+            },
+            "llm_provider": final.get("llm_provider") or "",
+            "budget_stop": 1.0 if final.get("budget_note") else 0.0,
             "error": final.get("error") or None,
         }
         refused = final.get("path") == "refused"
@@ -157,6 +210,20 @@ def run_full(
             # Deterministic: answer either verified-with-valid-citations or an explicit not-found.
             row["verified"] = 1.0 if verdict in {"supported", "no_answer"} else 0.0
             row["answered"] = 0.0 if verdict == "no_answer" or not final.get("citations") else 1.0
+            if has_spans(item):
+                # Grounding against the human gold spans: what the answer was written from, and what
+                # it cites ([n] -> the n-th evidence chunk).
+                ev = span_scores(item, evidence, ks=(max(len(evidence), 1),))
+                row["evidence_char_recall"] = next(v for k, v in ev.items() if k.startswith("char_recall"))
+                row["evidence_doc_hit"] = next(v for k, v in ev.items() if k.startswith("doc_hit"))
+                cited_n = sorted({int(c["n"]) for c in final.get("citations", [])})
+                cited = [evidence[n - 1] for n in cited_n if 1 <= n <= len(evidence)]
+                if cited:
+                    cs = span_scores(item, cited, ks=(len(cited),))
+                    row["cited_char_recall"] = next(v for k, v in cs.items() if k.startswith("char_recall"))
+                    row["cited_char_precision"] = next(v for k, v in cs.items() if k.startswith("char_precision"))
+                    gold_docs = {p.source for p in item.gold_passages}
+                    row["cited_wrong_document"] = 1.0 if any(c.source not in gold_docs for c in cited) else 0.0
         if statute:
             gold = {section_of(p.source) for p in item.gold_passages}
             # Primary: sections the answer cites as [n] (grounded in a retrieved statute).
@@ -259,7 +326,8 @@ def main() -> None:
     }
 
     if args.mode == "retrieval":
-        k = max(KS)
+        spans = any(has_spans(i) for i in items)
+        k = max(SPAN_KS) if spans else max(KS)
 
         def search(q: str) -> list[Ranked]:
             if args.retriever == "dense":
@@ -269,10 +337,12 @@ def main() -> None:
                     q, collection, embedder, top_k=k, alpha=settings.hybrid_alpha,
                     exact_boost=settings.exact_ref_boost, candidates=settings.candidate_pool(k),
                 )  # fmt: skip
-            return [Ranked(str(c.metadata.get("source", "")), c.text) for c in chunks]
+            return ranked(chunks)
 
         rows = run_retrieval(items, search)
         keys = ["rr"] + [f"hit@{k}" for k in KS] + [f"recall@{k}" for k in KS]
+        if spans:
+            keys += [f"{m}@{k}" for m in ("char_recall", "char_precision", "doc_hit") for k in SPAN_KS]
     else:
         from legal_rag.agent.graph import create_agentic_rag_graph, run_query
         from legal_rag.agent.state import build_initial_state
@@ -315,6 +385,14 @@ def main() -> None:
             "wrongly_refused",
             "llm_calls",
             "tokens",
+            "prompt_tokens",
+            "completion_tokens",
+            "budget_stop",
+            "evidence_char_recall",
+            "evidence_doc_hit",
+            "cited_char_recall",
+            "cited_char_precision",
+            "cited_wrong_document",
         ]
 
     meta["valid"] = True
@@ -336,6 +414,10 @@ def main() -> None:
             kind: {k: round(v, 4) for k, v in multilabel_f1(gold, [set(r[f"{kind}_sections"]) for r in scored]).items()}
             for kind in ("cited", "mentioned")
         }  # fmt: skip
+    # Licensed dataset text stays out of committed results: answers (which quote the documents)
+    # go to a git-ignored sidecar next to the results file; the committed rows keep scores only.
+    answers = redact_answers(rows, args.dataset)
+    meta["text_redacted"] = bool(answers)
     result = {"meta": meta, "summary": summary, "items": rows}
     label = args.label or settings.embedding_model.split("/")[-1]
     suffix = "" if meta["valid"] else "-INVALID"
@@ -344,6 +426,11 @@ def main() -> None:
     )  # fmt: skip
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if answers:
+        side = out.parent / "local" / f"{out.stem}.answers.jsonl"
+        side.parent.mkdir(parents=True, exist_ok=True)
+        side.write_text("".join(json.dumps({"id": i, "answer": a}, ensure_ascii=False) + "\n"
+                                for i, a in answers.items()), encoding="utf-8")  # fmt: skip
     print(json.dumps(result["summary"], indent=2))
     print(f"\nwrote {out}")
     if not meta["valid"]:

@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from evals.schema import EvalItem, GoldPassage
 
 KS = (1, 3, 5, 10)
+# LegalBench-RAG reports at these depths.
+SPAN_KS = (1, 2, 4, 8, 16, 32, 64)
 
 
 def norm(text: str) -> str:
@@ -26,6 +28,8 @@ class Ranked:
 
     source: str
     text: str
+    start: int = -1  # character span in the source (-1: unknown)
+    end: int = -1
 
 
 def chunk_matches(chunk: Ranked, passage: GoldPassage) -> bool:
@@ -33,6 +37,8 @@ def chunk_matches(chunk: Ranked, passage: GoldPassage) -> bool:
         return False
     if passage.match == "document":
         return True
+    if passage.match == "span":
+        return chunk.start >= 0 and any(min(chunk.end, e) > max(chunk.start, s) for s, e in passage.spans)
     body = norm(chunk.text)
     return any(norm(q) in body for q in passage.quotes)
 
@@ -64,6 +70,61 @@ def retrieval_scores(item: EvalItem, ranked: Sequence[Ranked]) -> dict[str, floa
         out[f"hit@{k}"] = 1.0 if satisfied_at is not None and satisfied_at <= k else 0.0
         within = sum(1 for r in found_ranks if r <= k)
         out[f"recall@{k}"] = min(within, denom) / denom
+    return out
+
+
+def _union(intervals: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
+    merged: list[list[int]] = []
+    for s, e in sorted(intervals):
+        if merged and s <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return [(s, e) for s, e in merged]
+
+
+def _overlap(a: Sequence[tuple[int, int]], b: Sequence[tuple[int, int]]) -> int:
+    return sum(max(0, min(e1, e2) - max(s1, s2)) for s1, e1 in a for s2, e2 in b)
+
+
+def span_scores(item: EvalItem, ranked: Sequence[Ranked], ks: Sequence[int] = SPAN_KS) -> dict[str, float]:
+    """Character-level precision and recall at k against gold spans (LegalBench-RAG's task).
+
+    recall@k    - share of gold characters covered by the top-k chunks;
+    precision@k - share of the top-k chunks' characters that are gold;
+    doc_hit@k   - a top-k chunk comes from a gold document (did retrieval find the right
+                  contract at all? the first thing to fail when hundreds look alike).
+
+    DECISION: overlap is computed on the *union* of retrieved spans per document. LegalBench-RAG
+    sums overlap over every (retrieved, gold) pair; with overlapping chunks (ours overlap by
+    CHUNK_OVERLAP words) that counts the same gold characters twice and can push recall above 1.
+    A chunk with no offsets counts toward precision's denominator and covers nothing.
+    """
+    gold: dict[str, list[tuple[int, int]]] = {}
+    for p in item.gold_passages:
+        if p.match == "span":
+            gold.setdefault(p.source, []).extend(p.spans)
+    gold = {src: _union(sp) for src, sp in gold.items()}
+    gold_chars = sum(e - s for sp in gold.values() for s, e in sp)
+    out: dict[str, float] = {}
+    for k in ks:
+        top = ranked[:k]
+        by_src: dict[str, list[tuple[int, int]]] = {}
+        unplaced = 0
+        for c in top:
+            if c.start >= 0:
+                by_src.setdefault(c.source, []).append((c.start, c.end))
+            else:
+                unplaced += len(c.text)
+        covered = 0
+        retrieved_chars = unplaced
+        for src, sp in by_src.items():
+            u = _union(sp)
+            retrieved_chars += sum(e - s for s, e in u)
+            covered += _overlap(u, gold.get(src, []))
+        out[f"char_recall@{k}"] = covered / gold_chars if gold_chars else 0.0
+        out[f"char_precision@{k}"] = covered / retrieved_chars if retrieved_chars else 0.0
+        out[f"doc_hit@{k}"] = 1.0 if any(c.source in gold for c in top) else 0.0
     return out
 
 

@@ -26,3 +26,7 @@ logs/
 
 # documents added through the admin upload API (stored with the corpus, not committed)
 /data/corpus/uploads/
+# answers of eval runs on licensed datasets (quote the documents); scores are committed
+/evals/results/local/
+# the engagement knowledge base: built from the external datasets, never committed
+/data/kb/
