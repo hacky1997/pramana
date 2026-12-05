@@ -14,7 +14,7 @@ from typing import Any
 
 from langgraph.config import get_stream_writer
 
-from legal_rag.agent.common import LLMCaller, numbered_context
+from legal_rag.agent.common import LLMCaller, fit_evidence, numbered_context
 from legal_rag.agent.fast_path import SHORT_STYLES, _postprocess_answer
 from legal_rag.agent.state import AgenticRAGState, Citation
 from legal_rag.agent.tools import resolve_short_id
@@ -82,8 +82,10 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
                 # Nothing was found because a call failed - don't report that as "not in the corpus".
                 return {"draft": "", "evidence": [], "verdict": "unverified"}
             return {"draft": NOT_FOUND, "evidence": [], "verdict": ""}
-        context = numbered_context(evidence)
         memory = (state.get("memory_context") or "").strip()
+        # Fit by rank: the lowest-ranked chunks are dropped whole, and the numbers stay those cited.
+        evidence = fit_evidence(evidence, config.max_context_chars - len(memory))
+        context = numbered_context(evidence)
         if memory:
             context = f"(Conversation context - not a citable source)\n{memory}\n\n{context}"
         question = state["original_query"]

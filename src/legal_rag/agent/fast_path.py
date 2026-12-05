@@ -116,7 +116,8 @@ def _normalise_short_answer(answer: str, question: str, style: str) -> str:
     kind = _asked_reference_kind(question) if style in {"short", "one_word"} else None
     if kind:
         word = "section" if kind == "IPC Section" else kind.lower()
-        m = re.search(rf"\b{word}\s*(\d{{1,4}}[A-Za-z]?)\b", a, flags=re.I)
+        # The whole number: dotted (4.2.1), suffixed (120-B) and sub-clauses (13(1)(ia)), not "4".
+        m = re.search(rf"\b{word}\s*(\d+(?:\.\d+)*(?:-?[A-Za-z]{{1,2}})?(?:\([0-9a-z]{{1,4}}\))*)", a, flags=re.I)
         if m:
             return f"{kind} {m.group(1)}"
 

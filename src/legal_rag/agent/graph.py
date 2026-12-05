@@ -88,7 +88,7 @@ def create_agentic_rag_graph(
     """``retriever``: the index version's retriever (with its persistent lexical sidecar); built
     in memory from ``collection`` when not given."""
     retriever = retriever or build_retriever(config, collection, embedder, persistent=False)
-    llm = LLMCaller(templates, config.temperature, config.max_context_chars)
+    llm = LLMCaller(templates, config.temperature, config.max_context_chars, config.control_query_chars)
     nodes = {
         **make_fast_nodes(config, retriever, llm),
         **make_agent_nodes(config, ToolBox(config, retriever), templates),

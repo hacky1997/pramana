@@ -39,7 +39,21 @@ class RetrievedChunk:
 
 # ─────────────────────────── lexical helpers ─────────────────────────────────
 
-_REF_RE = re.compile(r"\b(section|ipc|article|clause|rule)\s*(\d+[a-z]?)\b", re.I)
+# A provision reference: kind (with the abbreviations practitioners write) and number - dotted
+# clause numbering (4.2.1), letter suffixes (66C, 120-B), sub-clauses (13(1)(ia)) and Roman
+# numerals (Article IV) kept whole, so "Section 4.2" never matches every Section 4.x (finding F7).
+_REF_RE = re.compile(
+    r"(?<![\w.])(sections?|sec\.|ss?\.|u/s|ipc|articles?|art\.|clauses?|rules?|regulations?|reg\.|§)\s*"
+    r"(\d+(?:\.\d+)*(?:-?[a-z]{1,2})?(?:\([0-9a-z]{1,4}\))*|[ivxlc]{1,7}(?![\w]))",
+    re.I,
+)
+_KIND = {"sec.": "section", "s.": "section", "ss.": "section", "u/s": "section", "§": "section",
+         "ipc": "section", "art.": "article", "reg.": "regulation"}  # fmt: skip
+_KIND_WORDS = {
+    "section": r"sections?|sec\.|ss?\.|u/s|ipc|§",
+    "article": r"articles?|art\.",
+    "regulation": r"regulations?|reg\.",
+}
 
 
 def _extract_legal_tokens(text: str) -> list[str]:
@@ -47,7 +61,14 @@ def _extract_legal_tokens(text: str) -> list[str]:
 
 
 def query_refs(query: str) -> list[tuple[str, str]]:
-    return [(k.lower(), n.lower()) for k, n in _REF_RE.findall(query)]
+    """Provisions a query names, as (kind, number): 'u/s 420' -> ('section', '420')."""
+    out = []
+    for k, n in _REF_RE.findall(query):
+        kind = k.lower()
+        kind = _KIND.get(kind, kind.rstrip("s") if kind.endswith(("sections", "articles", "clauses", "rules",
+                                                                   "regulations")) else kind)  # fmt: skip
+        out.append((kind, n.lower()))
+    return out
 
 
 def _contains_exact_legal_reference(query: str, text: str) -> bool:
@@ -57,8 +78,9 @@ def _contains_exact_legal_reference(query: str, text: str) -> bool:
         return False
     t = text.lower()
     for kind, num in refs:
-        kinds = "section|ipc" if kind in {"section", "ipc"} else kind
-        if re.search(rf"\b(?:{kinds})\s*{re.escape(num)}\b", t):
+        kinds = _KIND_WORDS.get(kind, rf"{re.escape(kind)}s?")
+        # The number ends where the reference does: "4.2" is not "4.21" or "4.2.1"; "420" is not "4201".
+        if re.search(rf"(?<![\w.])(?:{kinds})\s*{re.escape(num)}(?![\w]|\.\d|\()", t):
             return True
     return False
 

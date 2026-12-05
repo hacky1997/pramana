@@ -252,7 +252,11 @@ class Settings(BaseSettings):
     # ── Server / API ──────────────────────────────────────────────────────
     host: str = "127.0.0.1"
     port: int = Field(8080, ge=1, le=65535)
-    max_query_chars: int = Field(2000, ge=10)
+    # Real questions include whole fact patterns (IL-TUR cases run to several thousand characters).
+    max_query_chars: int = Field(8000, ge=10)
+    # Calls that only classify or route a question (domain check, planner, rewriter) see at most
+    # this many characters of it (head and tail); the answer and verifier calls see all of it.
+    control_query_chars: int = Field(1500, ge=200, le=20000)
     max_top_k: int = Field(20, ge=1, le=100)
     max_body_bytes: int = Field(16_384, ge=1024)
     # DECISION: auth off by default so a fresh clone runs; turn on for any public deployment.

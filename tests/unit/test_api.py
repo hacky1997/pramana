@@ -40,7 +40,7 @@ def test_validation(api):
         {"query": "   "},
         {"query": "x", "top_k": 0},
         {"query": "x", "template_name": "agent_grader"},
-        {"query": "x" * 5000},
+        {"query": "x" * 9000},  # over MAX_QUERY_CHARS (8000: real fact patterns are long)
         {"query": "x", "session_id": "short"},
     ]
     for bad in bad_bodies:
