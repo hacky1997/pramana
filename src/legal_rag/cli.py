@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from legal_rag.obs.logging import configure_logging, get_logger
+from legal_rag.obs.logging import configure_logging, get_logger, warn_removed_settings
 from legal_rag.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -218,6 +218,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     settings = get_settings()
     log_file = settings.log_file or (Path("logs/cli.log") if args.command == "chat" else None)
     configure_logging(settings.log_level, settings.log_format, log_file)
+    if args.command != "serve":  # the server warns at its own start-up
+        warn_removed_settings()
     {"ingest": cmd_ingest, "index": cmd_index, "chat": cmd_chat, "serve": cmd_serve}[args.command](args, settings)
 
 

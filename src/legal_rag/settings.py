@@ -11,12 +11,43 @@ The app must boot with an empty .env:
 
 from __future__ import annotations
 
+import os
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+HostedProvider = Literal["groq", "cerebras", "gemini", "mistral", "openai"]
+FallbackProvider = Literal["groq", "cerebras", "gemini", "mistral", "openai", "local"]
+ChunkingStrategy = Literal["fixed", "recursive", "sentence", "semantic", "page_aware", "llm_boundary"]
+
+# Settings that no longer exist, and what replaced them. Still set: a warning at startup
+# (``removed_settings_in_use``), not a failure, so an old .env keeps booting.
+REMOVED_SETTINGS = {
+    "GROQ_TIMEOUT": "LLM_TIMEOUT (one timeout for every hosted provider)",
+    "CHROMA_DB_DIR": "VECTOR_DB_DIR",
+    "GENERATION_MODEL": "LOCAL_QWEN_MODEL_DIR",
+    "GENAI_MODEL": "LOCAL_QWEN_MODEL_DIR",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY",
+}
+
+
+@dataclass(frozen=True)
+class ProviderSpec:
+    """Everything needed to build one hosted provider, resolved from settings."""
+
+    name: str
+    api_key: str
+    key_env: str  # the variable that holds the key, for error messages
+    model: str
+    base_url: str | None  # None: the vendor SDK's default (Groq)
+    timeout: float
+    rpm: int | None
+    reasoning_effort: str | None
+    reasoning_format: str | None = None  # Groq only
 
 
 def _detect_device() -> str:
@@ -36,7 +67,7 @@ class Settings(BaseSettings):
 
     # ── Data ──────────────────────────────────────────────────────────────
     corpus_dir: Path = Path("data/corpus")
-    vector_db_dir: Path = Field(Path("vector_db"), validation_alias=AliasChoices("VECTOR_DB_DIR", "CHROMA_DB_DIR"))
+    vector_db_dir: Path = Path("vector_db")
     chroma_collection_name: str = "legal_rag_collection"
     # DECISION (ADR 0002): retrieval-trained BGE-small beat LegalBERT on every retrieval metric.
     embedding_model: str = "BAAI/bge-small-en-v1.5"
@@ -61,7 +92,6 @@ class Settings(BaseSettings):
     # DECISION: a non-reasoning chat model. Routing/grading calls use 4-8 token
     # budgets; reasoning models (openai/gpt-oss-*) spend those on hidden reasoning.
     groq_model: str = "qwen/qwen3.8-27b"
-    groq_timeout: float = 60.0
     # Reasoning is switched off at the provider, not stripped afterwards (stripping <think> tags
     # stays only as a backstop). "none" turns qwen3.8's reasoning off; "hidden" keeps any reasoning
     # out of the returned text. Both accepted with and without tools (checked live 2026-12-04).
@@ -99,7 +129,7 @@ class Settings(BaseSettings):
     # Providers to try in order when the main one fails, comma-separated, from: groq, cerebras,
     # gemini, mistral, openai, local. Each needs its own key (or model folder); one without is
     # skipped with a warning. A provider that failed transiently rests for llm_fallback_cooldown_s.
-    llm_fallback_providers: str = ""
+    llm_fallback_providers: Annotated[list[FallbackProvider], NoDecode] = Field(default_factory=list)
     llm_fallback_cooldown_s: float = Field(60.0, ge=0.0, le=3600.0)
     # Client-side request pacing per provider (requests/minute); None = no pacing.
     # DECISION: Gemini's free tier returned 429s within a few questions at unpaced speed;
@@ -116,10 +146,7 @@ class Settings(BaseSettings):
     rewrite_max_tokens: int = Field(96, ge=16, le=512)
     verify_max_tokens: int = Field(80, ge=16, le=512)
     agent_turn_max_tokens: int = Field(512, ge=64, le=4096)
-    local_qwen_model_dir: Path = Field(
-        Path("./Qwen2.5-1.5B-Instruct"),
-        validation_alias=AliasChoices("LOCAL_QWEN_MODEL_DIR", "GENERATION_MODEL", "GENAI_MODEL"),
-    )
+    local_qwen_model_dir: Path = Path("./Qwen2.5-1.5B-Instruct")
     max_new_tokens: int = Field(512, ge=16, le=8192)
     temperature: float = Field(0.0, ge=0.0, le=2.0)
     max_context_chars: int = Field(12000, ge=500)
@@ -141,7 +168,7 @@ class Settings(BaseSettings):
     provision_hits: int = Field(5, ge=1, le=50)
     chunk_size: int = Field(256, ge=32)
     chunk_overlap: int = Field(32, ge=0)
-    chunking_strategy: str = "recursive"
+    chunking_strategy: ChunkingStrategy = "recursive"
     # Index the corpus at server start (idempotent: unchanged chunks are skipped). On in Docker.
     auto_ingest: bool = False
 
@@ -220,38 +247,53 @@ class Settings(BaseSettings):
     langfuse_sample_rate: float = Field(1.0, ge=0.0, le=1.0)  # share of questions traced
     langfuse_environment: str = Field("default", pattern=r"^[a-z0-9_-]{1,40}$")  # Langfuse's own rule
 
-    log_level: str = "INFO"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["json", "console"] = "json"
     # None = stdout (server). The terminal chat always logs to a file so the conversation stays readable.
     log_file: Path | None = None
+
+    @field_validator("llm_fallback_providers", mode="before")
+    @classmethod
+    def _split_providers(cls, v: object) -> object:
+        """LLM_FALLBACK_PROVIDERS is comma-separated in the environment ("cerebras, gemini")."""
+        return [p.strip().lower() for p in v.split(",") if p.strip()] if isinstance(v, str) else v
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_level(cls, v: object) -> object:
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("device")
     @classmethod
     def _resolve_device(cls, v: str) -> str:
         return _detect_device() if v.strip().lower() == "auto" else v.strip()
 
-    @property
-    def groq_key(self) -> str:
-        return self.groq_api_key.get_secret_value()
-
     def candidate_pool(self, top_k: int) -> int:
         """How many semantic candidates to re-rank for a request of ``top_k`` chunks."""
         return max(top_k * self.candidate_pool_factor, self.candidate_pool_min)
 
-    def compat_endpoint(self, name: str) -> tuple[str, str, str, str | None]:
-        """(base_url, api_key, model, reasoning_effort) for an OpenAI-compatible provider.
-        Pacing: ``getattr(settings, f"{name}_rpm")``."""
-        key: SecretStr = getattr(self, "google_api_key" if name == "gemini" else f"{name}_api_key")
-        return (
-            getattr(self, f"{name}_base_url"),
-            key.get_secret_value(),
-            getattr(self, f"{name}_model"),
-            getattr(self, f"{name}_reasoning_effort"),
-        )
-
-    @property
-    def fallback_provider_list(self) -> list[str]:
-        return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+    def provider_spec(self, name: HostedProvider) -> ProviderSpec:
+        """The settings of one hosted provider. An explicit table: every field is named here,
+        so a renamed or missing setting is a type error, not a silent None at runtime."""
+        t = self.llm_timeout
+        if name == "groq":
+            return ProviderSpec("groq", self.groq_api_key.get_secret_value(), "GROQ_API_KEY", self.groq_model, None,
+                                t, None, self.groq_reasoning_effort, self.groq_reasoning_format)  # fmt: skip
+        if name == "cerebras":
+            return ProviderSpec("cerebras", self.cerebras_api_key.get_secret_value(), "CEREBRAS_API_KEY",
+                                self.cerebras_model, self.cerebras_base_url, t, self.cerebras_rpm,
+                                self.cerebras_reasoning_effort)  # fmt: skip
+        if name == "gemini":
+            return ProviderSpec("gemini", self.google_api_key.get_secret_value(), "GOOGLE_API_KEY", self.gemini_model,
+                                self.gemini_base_url, t, self.gemini_rpm, self.gemini_reasoning_effort)  # fmt: skip
+        if name == "mistral":
+            return ProviderSpec("mistral", self.mistral_api_key.get_secret_value(), "MISTRAL_API_KEY",
+                                self.mistral_model, self.mistral_base_url, t, self.mistral_rpm,
+                                self.mistral_reasoning_effort)  # fmt: skip
+        if name == "openai":
+            return ProviderSpec("openai", self.openai_api_key.get_secret_value(), "OPENAI_API_KEY", self.openai_model,
+                                self.openai_base_url, t, self.openai_rpm, self.openai_reasoning_effort)  # fmt: skip
+        raise ValueError(f"Unknown hosted provider {name!r}")
 
     @property
     def langfuse_enabled(self) -> bool:
@@ -270,10 +312,6 @@ class Settings(BaseSettings):
     def _auth_needs_keys(self) -> Settings:
         if self.auth_mode == "api_key" and not self.api_key_list:
             raise ValueError("AUTH_MODE=api_key requires API_KEYS")
-        allowed = ("groq", "cerebras", "gemini", "mistral", "openai", "local")
-        unknown = [p for p in self.fallback_provider_list if p not in allowed]
-        if unknown:
-            raise ValueError(f"LLM_FALLBACK_PROVIDERS: unknown {unknown}; choose from {', '.join(allowed)}")
         return self
 
 
@@ -281,3 +319,13 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Process-wide settings, read once."""
     return Settings()
+
+
+def removed_settings_in_use(env_file: str | Path = ".env") -> dict[str, str]:
+    """Removed settings still set in the environment or the .env file -> their replacement."""
+    from dotenv import dotenv_values
+
+    names = set(os.environ)
+    if Path(env_file).is_file():
+        names |= {k for k, v in dotenv_values(env_file).items() if v not in (None, "")}
+    return {k: v for k, v in REMOVED_SETTINGS.items() if k in names}

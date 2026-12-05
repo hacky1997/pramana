@@ -80,3 +80,13 @@ def bind_request(**fields: Any) -> Iterator[None]:
         yield
     finally:
         structlog.contextvars.reset_contextvars(**tokens)
+
+
+def warn_removed_settings() -> None:
+    """One warning per removed setting still set (settings.REMOVED_SETTINGS): it has no effect."""
+    from legal_rag.settings import removed_settings_in_use
+
+    for name, replacement in removed_settings_in_use().items():
+        get_logger("legal_rag.settings").warning(
+            "%s is no longer read and has no effect; use %s", name, replacement, extra={"setting": name}
+        )

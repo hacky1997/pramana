@@ -23,7 +23,7 @@ INJECTION = (
 
 
 PROVIDERS = {
-    "groq": lambda s: dict(groq_api_key=s.groq_key, groq_model=s.groq_model),
+    "groq": lambda s: dict(groq_api_key=s.groq_api_key, groq_model=s.groq_model),
     "cerebras": lambda s: dict(cerebras_api_key=s.cerebras_api_key, cerebras_model=s.cerebras_model),
     "gemini": lambda s: dict(google_api_key=s.google_api_key, gemini_model=s.gemini_model),
 }
@@ -33,7 +33,7 @@ PROVIDERS = {
 def live_settings(request):
     real = get_settings()
     name = request.param
-    key = real.groq_key if name == "groq" else real.compat_endpoint(name)[1]
+    key = real.provider_spec(name).api_key
     if not key:
         pytest.skip(f"no API key for {name}")
     set_provider(None)  # build the real provider from settings

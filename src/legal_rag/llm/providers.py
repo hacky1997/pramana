@@ -23,6 +23,7 @@ import json
 import re
 import threading
 import time
+import typing
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,7 +32,7 @@ from typing import Any, Protocol, TypeVar
 from legal_rag.llm import meter, usage
 from legal_rag.obs import metrics
 from legal_rag.obs.logging import get_logger
-from legal_rag.settings import Settings, get_settings
+from legal_rag.settings import HostedProvider, Settings, get_settings
 
 logger = get_logger(__name__)
 
@@ -446,7 +447,7 @@ class GroqProvider(_HostedChatAPI):
 class OpenAICompatProvider(_HostedChatAPI):
     """Any endpoint that speaks the OpenAI chat-completions API with tool calling
     (Cerebras, Gemini, Mistral, OpenAI, …). Endpoint, model and reasoning effort
-    come from settings; see ``Settings.compat_endpoint``."""
+    come from settings; see ``Settings.provider_spec``."""
 
     def __init__(
         self, name: str, base_url: str, api_key: str, model: str,
@@ -482,8 +483,7 @@ class OpenAICompatProvider(_HostedChatAPI):
         return super()._create(call, **kwargs)
 
 
-COMPAT_PROVIDERS = ("cerebras", "gemini", "mistral", "openai")
-FALLBACK_CHOICES = ("groq", *COMPAT_PROVIDERS, "local")
+HOSTED_PROVIDERS = typing.get_args(HostedProvider)
 
 
 # ─────────────────────────────── Local Qwen ───────────────────────────────────
@@ -748,25 +748,19 @@ _provider_lock = threading.Lock()
 
 def _build_named(choice: str, config: Settings) -> LLMProvider:
     """One configured provider by name; LLMError if its key or model is missing."""
-    if choice == "groq":
-        if not config.groq_key:
-            raise LLMError("LLM_PROVIDER=groq but GROQ_API_KEY is not set.")
-        logger.info("LLM provider: Groq (%s)", config.groq_model)
-        return GroqProvider(
-            config.groq_key, config.groq_model, config.groq_timeout,
-            config.groq_reasoning_effort, config.groq_reasoning_format,
-            max_retries=config.llm_max_retries, retry_max_wait=config.llm_retry_max_wait_s,
-        )  # fmt: skip
-    if choice in COMPAT_PROVIDERS:
-        base_url, key, model, effort = config.compat_endpoint(choice)
-        if not key:
-            env = "GOOGLE_API_KEY" if choice == "gemini" else f"{choice.upper()}_API_KEY"
-            raise LLMError(f"LLM_PROVIDER={choice} but {env} is not set.")
-        logger.info("LLM provider: %s (%s)", choice, model)
+    if choice in HOSTED_PROVIDERS:
+        spec = config.provider_spec(typing.cast(HostedProvider, choice))
+        if not spec.api_key:
+            raise LLMError(f"LLM_PROVIDER={choice} but {spec.key_env} is not set.")
+        logger.info("LLM provider: %s (%s)", choice, spec.model)
+        if spec.base_url is None:  # Groq: its own SDK and endpoint
+            return GroqProvider(
+                spec.api_key, spec.model, spec.timeout, spec.reasoning_effort, spec.reasoning_format,
+                max_retries=config.llm_max_retries, retry_max_wait=config.llm_retry_max_wait_s,
+            )  # fmt: skip
         return OpenAICompatProvider(
-            choice, base_url, key, model, effort, config.llm_timeout,
-            max_retries=config.llm_max_retries, rpm=getattr(config, f"{choice}_rpm"),
-            retry_max_wait=config.llm_retry_max_wait_s,
+            choice, spec.base_url, spec.api_key, spec.model, spec.reasoning_effort, spec.timeout,
+            max_retries=config.llm_max_retries, rpm=spec.rpm, retry_max_wait=config.llm_retry_max_wait_s,
         )  # fmt: skip
     if choice == "local":
         model_dir = config.local_qwen_model_dir.expanduser()
@@ -782,7 +776,7 @@ def _build_primary(config: Settings) -> LLMProvider:
         return MockProvider()
     if choice != "auto":
         return _build_named(choice, config)
-    if config.groq_key:
+    if config.provider_spec("groq").api_key:
         return _build_named("groq", config)
     if config.local_qwen_model_dir.expanduser().exists():
         return _build_named("local", config)
@@ -797,7 +791,7 @@ def build_provider(config: Settings) -> LLMProvider:
     if isinstance(primary, MockProvider):
         return primary  # no credentials: stay on the labelled mock
     chain = [primary]
-    for choice in config.fallback_provider_list:
+    for choice in config.llm_fallback_providers:
         if choice == primary.name:
             continue
         try:

@@ -493,5 +493,5 @@ def test_build_provider_makes_the_chain_and_skips_fallbacks_without_keys(caplog)
 
 
 def test_unknown_fallback_provider_is_a_settings_error():
-    with pytest.raises(ValueError, match="LLM_FALLBACK_PROVIDERS"):
+    with pytest.raises(ValueError, match="llm_fallback_providers"):
         make_settings(llm_fallback_providers="groq,anthropik")
