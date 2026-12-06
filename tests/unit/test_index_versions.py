@@ -164,8 +164,20 @@ def test_eval_records_the_result_in_the_registry(live, monkeypatch):
 
     monkeypatch.setattr(versions.subprocess, "run", fake_run)
     record = versions.evaluate(new_cfg, new)
-    assert seen["cmd"][seen["cmd"].index("--index") + 1] == new
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--index") + 1] == new
+    assert cmd[cmd.index("--retriever") + 1] == ("scoped" if new_cfg.retriever == "scoped" else "hybrid")
+    assert cmd[cmd.index("--dataset") + 1] == new_cfg.index_eval_dataset and "--subset" not in cmd
     assert IndexRegistry(new_cfg.vector_db_dir).get(new)["eval"]["summary"] == {"hit@5": 0.8} == record["summary"]
+
+    real = new_cfg.model_copy(update={"index_eval_dataset": "evals/datasets/external/legalbench_rag.jsonl",
+                                      "index_eval_subset": "evals/datasets/legalbench_rag_sample_ids.txt",
+                                      "retriever": "legacy"})  # fmt: skip
+    versions.evaluate(real, new)
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--dataset") + 1] == "evals/datasets/external/legalbench_rag.jsonl"
+    assert cmd[cmd.index("--subset") + 1] == "evals/datasets/legalbench_rag_sample_ids.txt"
+    assert cmd[cmd.index("--retriever") + 1] == "hybrid"
 
 
 def test_eval_of_an_unknown_version_is_refused(tmp_path):

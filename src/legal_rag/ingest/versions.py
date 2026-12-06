@@ -54,13 +54,19 @@ def build(config: Settings, *, wait_s: float = 0.0) -> IngestReport:
         return _ingest_locked(config, registry, name, fingerprint, _corpus(config), force=False)
 
 
-def evaluate(config: Settings, name: str, dataset: str = "evals/datasets/derived.jsonl") -> dict[str, Any]:
-    """Run the retrieval eval on version ``name`` and record the result in the registry."""
+def evaluate(config: Settings, name: str, dataset: str | None = None, subset: str | None = None) -> dict[str, Any]:
+    """Run the retrieval eval on version ``name`` with the configured retriever and record the result
+    in the registry. Dataset and subset default to INDEX_EVAL_DATASET / INDEX_EVAL_SUBSET."""
+    dataset = dataset or config.index_eval_dataset
+    subset = subset if subset is not None else config.index_eval_subset
     registry = IndexRegistry(config.vector_db_dir)
     registry.get(name)  # unknown version: fail before running anything
     out = Path(config.vector_db_dir) / EVAL_DIR / f"{name}-{datetime.now(UTC):%Y%m%d-%H%M%S}.json"
-    cmd = [sys.executable, "-m", "evals.run", "--mode", "retrieval", "--index", name, "--dataset", dataset,
-           "--out", str(out), "--label", name]  # fmt: skip
+    retriever = "scoped" if config.retriever == "scoped" else "hybrid"  # what serves questions is what is measured
+    cmd = [sys.executable, "-m", "evals.run", "--mode", "retrieval", "--retriever", retriever, "--index", name,
+           "--dataset", dataset, "--out", str(out), "--label", name]  # fmt: skip
+    if subset:
+        cmd += ["--subset", subset]
     # No shell, our own interpreter, and ``name`` is a registered version (checked above).
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
     if proc.returncode != 0 or not out.exists():

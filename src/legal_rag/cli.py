@@ -47,7 +47,7 @@ def cmd_index(args: argparse.Namespace, settings: Settings) -> None:
             console.print(f"Built {report.index}. Next: `legal-rag index eval {report.index}`, then "
                           f"`legal-rag index promote {report.index}`.", markup=False)  # fmt: skip
         elif args.action == "eval":
-            record = versions.evaluate(settings, args.name, args.dataset)
+            record = versions.evaluate(settings, args.name, args.dataset, args.subset)
             console.print(f"{args.name}: {json.dumps(record['summary'])}", markup=False)
         elif args.action == "promote":
             if args.skip_eval and not args.reason:
@@ -197,7 +197,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     acts.add_parser("build", help="Build the index the current settings describe (does not switch to it)")
     p_eval = acts.add_parser("eval", help="Measure a version on the retrieval eval set")
     p_eval.add_argument("name")
-    p_eval.add_argument("--dataset", default="evals/datasets/derived.jsonl")
+    p_eval.add_argument("--dataset", default=None, help="default: INDEX_EVAL_DATASET")
+    p_eval.add_argument("--subset", default=None, help="file of item ids; default: INDEX_EVAL_SUBSET")
     p_promote = acts.add_parser("promote", help="Switch to a version if it passes the quality gate")
     p_promote.add_argument("name")
     p_promote.add_argument("--skip-eval", action="store_true", dest="skip_eval")

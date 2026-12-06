@@ -31,6 +31,15 @@ TOLERANCES: dict[str, tuple[bool, float]] = {
     "refusal_correct": (True, 0.0),
     "wrongly_refused": (False, 0.02),
 }
+# Span-labelled datasets (LegalBench-RAG): compared on the per-source macro average. With ~194
+# items per source one flipped item moves a source by ~0.005 and the macro by ~0.0013; 0.02
+# allows machine-to-machine float noise, not a real regression.
+MACRO_TOLERANCES: dict[str, tuple[bool, float]] = {
+    "doc_hit@1": (True, 0.02),
+    "doc_hit@8": (True, 0.02),
+    "char_recall@8": (True, 0.02),
+    "char_recall@64": (True, 0.02),
+}
 
 
 def baseline_path(result: dict[str, Any]) -> Path:
@@ -52,15 +61,19 @@ def compare(run: dict[str, Any], base: dict[str, Any], tolerance: float | None =
         return ["not comparable: retriever differs"]
 
     failures = []
-    r_sum, b_sum = run["summary"]["overall"], base["summary"]["overall"]
-    for metric, (higher_better, tol) in TOLERANCES.items():
-        tol = tol if tolerance is None else tolerance
-        if metric not in r_sum or metric not in b_sum:
-            continue
-        delta = r_sum[metric] - b_sum[metric]
-        regressed = delta < -tol if higher_better else delta > tol
-        if regressed:
-            failures.append(f"{metric}: {b_sum[metric]:.4f} -> {r_sum[metric]:.4f} (tolerance {tol})")
+    checks = [(run["summary"]["overall"], base["summary"]["overall"], TOLERANCES, "")]
+    if "macro_over_groups" in run["summary"] and "macro_over_groups" in base["summary"]:
+        checks.append((run["summary"]["macro_over_groups"], base["summary"]["macro_over_groups"], MACRO_TOLERANCES,
+                       " (macro over sources)"))  # fmt: skip
+    for r_sum, b_sum, table, where in checks:
+        for metric, (higher_better, tol) in table.items():
+            tol = tol if tolerance is None else tolerance
+            if metric not in r_sum or metric not in b_sum:
+                continue
+            delta = r_sum[metric] - b_sum[metric]
+            regressed = delta < -tol if higher_better else delta > tol
+            if regressed:
+                failures.append(f"{metric}{where}: {b_sum[metric]:.4f} -> {r_sum[metric]:.4f} (tolerance {tol})")
     return failures
 
 

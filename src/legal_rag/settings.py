@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     # for float differences between machines) does not apply: on 44 items it would let two
     # questions' worth of regression through (seen with bge-base vs bge-small, 2026-12-04).
     index_promote_tolerance: float = Field(0.0, ge=0.0, le=0.5)
+    # What `legal-rag index eval` (and so the promote gate) measures: a dataset and optional fixed
+    # subset of its ids. The default works on a fresh clone; a real deployment points it at its own
+    # questions, e.g. evals/datasets/external/legalbench_rag.jsonl + legalbench_rag_sample_ids.txt.
+    index_eval_dataset: str = "evals/datasets/derived.jsonl"
+    index_eval_subset: str | None = None
 
     # ── LLM ───────────────────────────────────────────────────────────────
     # DECISION: "auto" = Groq if GROQ_API_KEY is set, else the local model if its
