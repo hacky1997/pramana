@@ -1,7 +1,7 @@
 # Agentic Legal RAG
 
-Question answering over a collection of legal documents (Indian case files and doctrine notes),
-with **cited, verified answers**. Simple questions take a cheap retrieval path; comparisons and
+Question answering over a collection of legal documents - contracts, merger agreements, NDAs,
+privacy policies and statutes - with **cited, verified answers**. Simple questions take a cheap retrieval path; comparisons and
 multi-part questions go to a **tool-calling research agent**. Every answer cites its sources, is
 checked against them, and says so when it can't be verified.
 
@@ -28,13 +28,17 @@ Docker: `docker compose up --build` (indexes on start, data in a volume). Deploy
 - **Research agent** - native tool calling: `search_corpus`, `lookup_provision`, `read_chunk`, optional `web_search`, `finish(evidence)`; bounded steps, deduplicated calls, tool output treated as untrusted
 - **Grounded answers** - `[n]` citations to retrieved chunks; deterministic citation check + LLM grounding check, one retry, then an explicit "couldn't verify"
 - **Budgets** - per-request caps on LLM calls, tokens and wall time; every run terminates
-- **Retrieval** - sentence-transformer embeddings, semantic + BM25 blend, provision-aware boost; one index per embedding model with a mismatch guard
+- **Retrieval** - document-type routing, resolution of the document a question names, dense + full-corpus BM25 (SQLite FTS5) fused by RRF, within that document and globally; every chunk stored with its exact character span; versioned indexes with a quality-gated promote
 - **API** - FastAPI, SSE streaming, API-key auth, rate limiting, request IDs, security headers, session memory scoped per caller
 - **UI** - live agent timeline, streamed answers, clickable citations (no build step)
 - **Observability** - JSON logs with request IDs, per-node timings, Prometheus `/metrics` (tokens by provider and model), optional Langfuse traces (per question, LLM call and user; no prompt text by default)
 - **Evaluation** - provenance-checked datasets, retrieval + end-to-end metrics, CI quality gate ([docs/EVAL.md](docs/EVAL.md))
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+**Real-data engagement** (814 documents, 7,189 human-annotated questions): [discovery](docs/engagement/01-discovery.md)
+· [architecture review](docs/engagement/02-architecture-review.md) · [baseline](docs/engagement/03-baseline.md)
+· [improvements](docs/engagement/04-improvements.md) · [hand-over](docs/engagement/05-handover.md).
 
 ## Results
 
