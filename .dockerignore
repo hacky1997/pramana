@@ -9,7 +9,6 @@ API_KEYS.txt
 vector_db/
 memory/
 results/
-research/
 tests/
 logs/
 *.log

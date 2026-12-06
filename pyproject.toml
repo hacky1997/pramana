@@ -82,7 +82,6 @@ markers = ["network: needs network access (model downloads, live APIs)"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = ["research"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "BLE", "SIM", "RUF"]

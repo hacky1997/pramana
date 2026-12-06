@@ -41,7 +41,24 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if this block is edited by hand.
 
 <!-- results:start -->
-**Retrieval** (no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
+**Real knowledge base - LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, privacy policies + IPC sections; human-annotated answer spans; stratified sample, every source weighted equally. *doc hit* = a top-k chunk is from the document the question names; *recall/precision* = share of gold characters retrieved / share of retrieved characters that are gold)
+
+| run | retriever | chunks | doc hit@1 | doc hit@8 | recall@8 | recall@64 | precision@8 | recall@8 by source (NDA / contract / merger / privacy) | p50 search |
+|---|---|---|---|---|---|---|---|---|---|
+| `20261205-120510-881fcbe-retrieval-dense-R0-lbrag-sample-dense` | dense | 66396 | 61% | 68% | 30% | 49% | 2.1% | 19% / 35% / 2% / 66% | 0.02s |
+| `20261205-120616-881fcbe-retrieval-hybrid-R0-lbrag-sample-hybrid` | hybrid | 66396 | 65% | 76% | 28% | 51% | 1.7% | 22% / 30% / 2% / 56% | 0.05s |
+| `20261205-145803-2b88d05-retrieval-scoped-F1-lbrag-sample-scoped` | scoped | 66396 | 92% | 94% | 51% | 90% | 3.1% | 77% / 44% / 14% / 68% | 0.36s |
+
+**Real knowledge base - statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, retrieved from the whole 814-document knowledge base)
+
+| run | retriever | hit@10 | recall@5 | recall@10 | MRR |
+|---|---|---|---|---|---|
+| `20261205-120527-881fcbe-retrieval-dense-R0-iltur-dense` | dense | 1% | 1% | 2% | 0.00 |
+| `20261205-120640-881fcbe-retrieval-hybrid-R0-iltur-hybrid` | hybrid | 0% | 1% | 1% | 0.00 |
+| `20261205-150021-2b88d05-retrieval-scoped-F1-iltur-scoped` | scoped | 5% | 8% | 16% | 0.01 |
+| *most-cited sections, no retrieval* | – | 10% | 29% | 40% | 0.03 |
+
+**Synthetic demo corpus - retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
 
 | run | embedding model | retriever | chunks | hit@1 | hit@5 | MRR | factual hit@1 | factual hit@5 |
 |---|---|---|---|---|---|---|---|---|

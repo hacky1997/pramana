@@ -103,17 +103,103 @@ def _statute_table(runs: list[tuple[str, dict[str, Any]]], prior: dict[str, Any]
     return [*lines, ""]
 
 
+def _is_external(r: dict[str, Any]) -> bool:
+    return "/external/" in str(r["meta"].get("dataset", ""))
+
+
+def _span_table(runs: list[tuple[str, dict[str, Any]]]) -> list[str]:
+    lines = [
+        "**Real knowledge base - LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, "
+        "privacy policies + IPC sections; human-annotated answer spans; stratified sample, every source weighted "
+        "equally. *doc hit* = a top-k chunk is from the document the question names; *recall/precision* = share of "
+        "gold characters retrieved / share of retrieved characters that are gold)",
+        "",
+        "| run | retriever | chunks | doc hit@1 | doc hit@8 | recall@8 | recall@64 | precision@8 "
+        "| recall@8 by source (NDA / contract / merger / privacy) | p50 search |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for name, r in runs:
+        s, m, g = r["meta"]["settings"], r["summary"]["macro_over_groups"], r["summary"]["by_group"]
+        per = " / ".join(_fmt(g.get(f"legalbench/{k}", {}).get("char_recall@8"))
+                         for k in ("contractnli", "cuad", "maud", "privacy_qa"))  # fmt: skip
+        lines.append(
+            f"| `{name[:-5]}` | {s['retriever']} | {s['indexed_chunks']} | {_fmt(m['doc_hit@1'])} | "
+            f"{_fmt(m['doc_hit@8'])} | {_fmt(m['char_recall@8'])} | {_fmt(m['char_recall@64'])} | "
+            f"{m['char_precision@8'] * 100:.1f}% | {per} | {r['summary']['overall'].get('latency_p50_s', 0):.2f}s |"
+        )
+    return [*lines, ""]
+
+
+def _iltur_retrieval_table(runs: list[tuple[str, dict[str, Any]]], prior: dict[str, Any] | None) -> list[str]:
+    lines = [
+        "**Real knowledge base - statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, "
+        "retrieved from the whole 814-document knowledge base)",
+        "",
+        "| run | retriever | hit@10 | recall@5 | recall@10 | MRR |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, r in runs:
+        o = r["summary"]["overall"]
+        lines.append(
+            f"| `{name[:-5]}` | {r['meta']['settings']['retriever']} | {_fmt(o['hit@10'])} | {_fmt(o['recall@5'])} | "
+            f"{_fmt(o['recall@10'])} | {o['rr']:.2f} |"
+        )
+    if prior:
+        o = prior["summary"]["overall"]
+        lines.append(
+            f"| *most-cited sections, no retrieval* | – | {_fmt(o['hit@10'])} | {_fmt(o['recall@5'])} | "
+            f"{_fmt(o['recall@10'])} | {o['rr']:.2f} |"
+        )
+    return [*lines, ""]
+
+
+def _grounding_table(runs: list[tuple[str, dict[str, Any]]]) -> list[str]:
+    lines = [
+        "**Real knowledge base - end to end** (LegalBench-RAG questions through the whole system; grounding is "
+        "measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was written "
+        "from; *cites wrong doc* = an answer citing a passage from another document than the one asked about)",
+        "",
+        "| run | items | LLM | evidence doc hit | evidence recall | cites wrong doc | answered | budget stops "
+        "| prompt tokens (mean) | LLM calls (mean) | p50 / p95 latency |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for name, r in runs:
+        o = r["summary"]["overall"]
+        lines.append(
+            f"| `{name[:-5]}` | {o['n']} | {_llm(r['meta']['settings'])} | {_fmt(o.get('evidence_doc_hit'))} | "
+            f"{_fmt(o.get('evidence_char_recall'))} | {_fmt(o.get('cited_wrong_document'))} | "
+            f"{_fmt(o.get('answered'))} | {_fmt(o.get('budget_stop'))} | {o.get('prompt_tokens', 0) / 1000:.1f}k | "
+            f"{o.get('llm_calls', 0):.1f} | {o.get('latency_p50_s', 0):.1f}s / {o.get('latency_p95_s', 0):.1f}s |"
+        )
+    return [*lines, ""]
+
+
 def build() -> str:
     lines: list[str] = []
     runs = _runs()
-    retr = [(n, r) for n, r in runs if r["meta"]["mode"] == "retrieval"]
-    full = [(n, r) for n, r in runs if r["meta"]["mode"] == "full" and "classification" not in r["summary"]]
+    retr = [(n, r) for n, r in runs if r["meta"]["mode"] == "retrieval" and not _is_external(r)]
+    span = [(n, r) for n, r in runs if r["meta"]["mode"] == "retrieval" and "macro_over_groups" in r["summary"]
+            and "char_recall@8" in r["summary"]["macro_over_groups"]]  # fmt: skip
+    iltur_retr = [(n, r) for n, r in runs if r["meta"]["mode"] == "retrieval" and _is_external(r)
+                  and (n, r) not in span]  # fmt: skip
+    grounded = [(n, r) for n, r in runs if r["meta"]["mode"] == "full"
+                and "evidence_char_recall" in r["summary"]["overall"]]  # fmt: skip
+    full = [(n, r) for n, r in runs if r["meta"]["mode"] == "full" and "classification" not in r["summary"]
+            and (n, r) not in grounded]  # fmt: skip
     statute = [(n, r) for n, r in runs if r["meta"]["mode"] == "full" and "classification" in r["summary"]]
     priors = {r["meta"]["dataset_sha256"]: r for _, r in runs if r["meta"]["mode"] == "prior"}
 
+    if span:
+        lines += _span_table(span)
+    if iltur_retr:
+        sha = iltur_retr[0][1]["meta"]["dataset_sha256"]
+        lines += _iltur_retrieval_table(iltur_retr, priors.get(sha))
+    if grounded:
+        lines += _grounding_table(grounded)
     if retr:
         lines += [
-            "**Retrieval** (no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)",
+            "**Synthetic demo corpus - retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = "
+            "case→provisions items, the discriminating subset)",
             "",
             "| run | embedding model | retriever | chunks | hit@1 | hit@5 | MRR | factual hit@1 | factual hit@5 |",
             "|---|---|---|---|---|---|---|---|---|",

@@ -173,3 +173,26 @@ def test_same_document_but_no_gold_characters_is_not_a_hit():
     item = _item({"d.txt": [(100, 200)]})
     assert retrieval_scores(item, [Ranked("d.txt", "", 0, 100), Ranked("d.txt", "", 200, 300)])["hit@3"] == 0.0
     assert retrieval_scores(item, [Ranked("d.txt", "no offsets")])["hit@3"] == 0.0
+
+
+def test_report_shows_real_knowledge_base_tables(tmp_path, monkeypatch):
+    from evals import report
+
+    groups = {f"legalbench/{s}": {"char_recall@8": 0.5} for s in ("contractnli", "cuad", "maud", "privacy_qa")}
+    span = {"meta": {"mode": "retrieval", "dataset": "evals/datasets/external/legalbench_rag.jsonl",
+                     "settings": {"retriever": "scoped", "indexed_chunks": 9}},
+            "summary": {"overall": {"latency_p50_s": 0.3}, "by_group": groups,
+                        "macro_over_groups": {"doc_hit@1": 0.9, "doc_hit@8": 0.95, "char_recall@8": 0.5,
+                                              "char_recall@64": 0.9, "char_precision@8": 0.031}}}  # fmt: skip
+    e2e = {"meta": {"mode": "full", "dataset": "evals/datasets/external/legalbench_rag.jsonl",
+                    "settings": {"llm_provider": "cerebras", "llm_model": "q"}},
+           "summary": {"overall": {"n": 60, "evidence_doc_hit": 0.8, "evidence_char_recall": 0.4,
+                                   "cited_wrong_document": 0.1, "answered": 0.9, "budget_stop": 0.2,
+                                   "prompt_tokens": 18000, "llm_calls": 10, "latency_p50_s": 9,
+                                   "latency_p95_s": 30}}}  # fmt: skip
+    (tmp_path / "x-span.json").write_text(json.dumps(span))
+    (tmp_path / "y-e2e.json").write_text(json.dumps(e2e))
+    monkeypatch.setattr(report, "RESULTS", tmp_path)
+    text = report.build()
+    assert "| `x-span` | scoped | 9 | 90% | 95% | 50% | 90% | 3.1% | 50% / 50% / 50% / 50% | 0.30s |" in text
+    assert "| `y-e2e` | 60 | cerebras: q | 80% | 40% | 10% | 90% | 20% | 18.0k | 10.0 | 9.0s / 30.0s |" in text
