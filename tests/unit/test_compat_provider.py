@@ -521,3 +521,28 @@ def test_provider_specific_tool_call_fields_go_back_on_the_next_turn():
     )
     p2, _ = _provider(NS(choices=[NS(message=NS(content="", tool_calls=[plain]))], usage=None))
     assert set(p2.complete_with_tools([], [], 64, 0.0).as_message()["tool_calls"][0]) == {"id", "type", "function"}
+
+
+@pytest.mark.parametrize("status", [401, 402, 403])
+def test_an_account_level_error_marks_the_provider_unavailable(status):
+    p, _ = _provider(None)
+    _scripted(p, _status(openai.APIStatusError, status, "Payment required to access this resource"))
+    with pytest.raises(LLMError) as err:
+        p.complete([("user", "q")], 8, 0.0)
+    assert err.value.unavailable and not err.value.transient
+
+
+def test_fallback_rests_a_provider_the_account_cannot_use(monkeypatch):
+    """Seen live: Cerebras answered 402 on every call, and the chain tried it again each time."""
+    from legal_rag.llm.providers import FallbackProvider
+
+    clock = {"t": 1000.0}
+    monkeypatch.setattr("legal_rag.llm.providers.time.monotonic", lambda: clock["t"])
+    broke, backup = Flaky("cerebras", LLMError("402 payment required", unavailable=True)), Flaky("gemini")
+    chain = FallbackProvider([broke, backup], cooldown_s=60)
+    for _ in range(5):
+        assert chain.complete([("user", "q")], 8, 0.0) == "from gemini"
+    assert broke.calls == 1  # not asked again while it rests
+    clock["t"] += 61
+    chain.complete([("user", "q")], 8, 0.0)
+    assert broke.calls == 2  # tried again after the cooldown (credit may have been added)

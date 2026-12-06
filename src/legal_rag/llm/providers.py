@@ -47,11 +47,15 @@ class LLMError(RuntimeError):
     """Raised when an LLM backend fails to produce a completion.
 
     ``transient``: an outage, timeout or rate limit, where another provider may succeed
-    (``FallbackProvider`` then rests the failing one for a while)."""
+    (``FallbackProvider`` then rests the failing one for a while).
+    ``unavailable``: the account cannot use the provider at all - bad key, no credit, no access
+    (HTTP 401/402/403). Retrying won't help and every call would fail the same way, so the
+    fallback chain rests it too."""
 
-    def __init__(self, message: str, *, transient: bool = False) -> None:
+    def __init__(self, message: str, *, transient: bool = False, unavailable: bool = False) -> None:
         super().__init__(message)
         self.transient = transient
+        self.unavailable = unavailable
 
 
 @dataclass
@@ -180,6 +184,8 @@ def _parse_tool_calls(raw: Sequence[Any]) -> list[ToolCall]:
 
 
 _TRANSIENT_STATUS = {408, 409, 429}  # plus every 5xx: the statuses the vendor SDKs themselves retry
+# The account can't use the provider (bad key, payment required, forbidden): not worth a retry.
+_ACCOUNT_STATUS = {401, 402, 403}
 
 
 def _retry_after(exc: BaseException | None) -> float | None:
@@ -315,8 +321,11 @@ class _HostedChatAPI:
         try:
             return retrying(self._attempt, kwargs)
         except self._sdk.APIError as exc:
+            status = getattr(exc, "status_code", None)
             raise LLMError(
-                f"{self.name} request failed ({type(exc).__name__}): {exc}", transient=self._transient(exc)
+                f"{self.name} request failed ({type(exc).__name__}): {exc}",
+                transient=self._transient(exc),
+                unavailable=status in _ACCOUNT_STATUS,
             ) from exc
         except TypeError as exc:
             # SDK/parameter mismatch: surface as an LLM failure so the graph still terminates.
@@ -698,7 +707,7 @@ class FallbackProvider:
     def _failed(self, i: int, exc: LLMError, errors: list[str]) -> bool:
         """Record a failure; True if the next provider should be tried."""
         errors.append(f"{self._providers[i].name}: {exc}")
-        if exc.transient:
+        if exc.transient or exc.unavailable:
             with self._lock:
                 self._resting_until[i] = time.monotonic() + self._cooldown
         if usage.time_left() == 0:
