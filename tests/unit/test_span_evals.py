@@ -213,3 +213,24 @@ def test_gate_catches_a_regression_in_span_metrics():
     (failure,) = compare(run(0.45), run(0.50))
     assert failure.startswith("char_recall@8 (macro over sources): 0.5000 -> 0.4500")
     assert compare(run(0.495), run(0.50), tolerance=0.0)  # index promotion: no drop allowed
+
+
+def test_resume_keeps_good_rows_and_reruns_only_provider_failures():
+    from evals.run import resume_plan
+
+    settings = {"llm_provider": "gemini", "llm_model": "m", "retriever": "hybrid", "embedding_model": "e",
+                "collection": "c"}  # fmt: skip
+    meta = {"git_sha": "abc", "src_tree": "t1", "dataset_sha256": "d", "subset_sha256": "s", "mode": "full",
+            "git_dirty": False, "settings": settings}  # fmt: skip
+    items = [_item({"d.txt": [(0, 5)]}).model_copy(update={"id": f"q{i}"}) for i in range(4)]
+    prev = {"meta": dict(meta), "items": [{"id": "q0", "provider_error": False}, {"id": "q1", "provider_error": True},
+                                          {"id": "q3", "provider_error": False}]}  # fmt: skip
+    kept, todo = resume_plan(prev, meta, items)
+    assert [r["id"] for r in kept] == ["q0", "q3"] and [i.id for i in todo] == ["q1", "q2"]
+    for key, value in (("src_tree", "t2"), ("dataset_sha256", "x")):
+        with pytest.raises(SystemExit, match=f"cannot resume: {key}"):
+            resume_plan({**prev, "meta": {**prev["meta"], key: value}}, meta, items)
+    with pytest.raises(SystemExit, match="setting llm_model"):
+        resume_plan({**prev, "meta": {**prev["meta"], "settings": {**settings, "llm_model": "other"}}}, meta, items)
+    with pytest.raises(SystemExit, match="dirty"):
+        resume_plan(prev, {**meta, "git_dirty": True}, items)

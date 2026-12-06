@@ -88,6 +88,27 @@ def redact_answers(rows: list[dict[str, Any]], dataset: str) -> dict[str, str]:
     return answers
 
 
+def resume_plan(previous: dict[str, Any], meta: dict[str, Any], items: Sequence[EvalItem]) -> tuple[
+    list[dict[str, Any]], list[EvalItem]]:  # fmt: skip
+    """For ``--resume``: the rows of an earlier full run to keep (every item that did not fail on
+    the LLM provider) and the items still to run. Only a run of the same code, dataset, subset and
+    model can be resumed - anything else would mix two measurements. "Same code" is the system's
+    source tree (src/), so a fix to the eval harness itself does not block resuming a run."""
+    pm = dict(previous["meta"])
+    if not pm.get("src_tree") and pm.get("git_sha"):  # runs recorded before src_tree existed
+        pm["src_tree"] = _git("rev-parse", f"{pm['git_sha']}:src")
+    for key in ("src_tree", "dataset_sha256", "subset_sha256", "mode"):
+        if pm.get(key) != meta.get(key):
+            raise SystemExit(f"cannot resume: {key} differs ({pm.get(key)!r} vs {meta.get(key)!r})")
+    if pm.get("git_dirty") or meta.get("git_dirty"):
+        raise SystemExit("cannot resume: a run from a dirty working tree")
+    for key in ("llm_provider", "llm_model", "retriever", "embedding_model", "collection"):
+        if pm["settings"].get(key) != meta["settings"].get(key):
+            raise SystemExit(f"cannot resume: setting {key} differs")
+    keep = {r["id"]: r for r in previous["items"] if not r.get("provider_error")}
+    return [keep[i.id] for i in items if i.id in keep], [i for i in items if i.id not in keep]
+
+
 def is_provider_error(error: str | None) -> bool:
     return bool(error and _PROVIDER_ERROR.search(error))
 
@@ -264,6 +285,11 @@ def main() -> None:
     ap.add_argument("--label", default=None)
     ap.add_argument("--index", default=None, help="index version to evaluate (default: the active one)")
     ap.add_argument("--out", default=None)
+    ap.add_argument(
+        "--resume",
+        default=None,
+        help="full mode: an earlier results file of the same run; only its provider failures are re-run",
+    )
     args = ap.parse_args()
 
     from legal_rag.retrieval.search import hybrid_retrieve, retrieve
@@ -306,6 +332,7 @@ def main() -> None:
     meta: dict[str, Any] = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_sha": _git("rev-parse", "HEAD"),
+        "src_tree": _git("rev-parse", "HEAD:src"),  # the system under test, for --resume
         # results files themselves don't make a run "dirty"
         "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!evals/results")),
         "mode": args.mode,
@@ -389,11 +416,19 @@ def main() -> None:
         langfuse.setup(settings)
         trace = langfuse.TraceInfo(user_id="eval", environment="eval", tags=("eval", args.label or "run"),
                                    metadata={"dataset": str(args.dataset)})  # fmt: skip
+        kept: list[dict[str, Any]] = []
+        todo = list(items)
+        if args.resume:
+            kept, todo = resume_plan(json.loads(Path(args.resume).read_text(encoding="utf-8")), meta, items)
+            meta.update(resumed_from=Path(args.resume).name, resumed_kept=len(kept), resumed_rerun=len(todo))
+            print(f"resuming: {len(kept)} items kept, {len(todo)} re-run")
         try:
-            rows = run_full(items, lambda q: run_query(graph, build_initial_state(q), settings, trace), args.sleep,
+            rows = run_full(todo, lambda q: run_query(graph, build_initial_state(q), settings, trace), args.sleep,
                             labels)  # fmt: skip
         finally:
             langfuse.shutdown()
+        order = {i.id: n for n, i in enumerate(items)}
+        rows = sorted(kept + rows, key=lambda r: order[r["id"]])
         keys = [
             "cited_precision",
             "cited_recall",
