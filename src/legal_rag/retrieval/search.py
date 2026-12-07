@@ -103,8 +103,10 @@ def _bm25_minmax(query: str, texts: Sequence[str]) -> np.ndarray:
 # ─────────────────────────── retrieval ───────────────────────────────────────
 
 
-def retrieve(query: str, collection: Any, embedder: Embedder, *, top_k: int) -> list[RetrievedChunk]:
-    """Pure embedding retrieval. ``score`` == semantic similarity."""
+def retrieve(
+    query: str, collection: Any, embedder: Embedder, *, top_k: int, where: dict[str, Any] | None = None
+) -> list[RetrievedChunk]:
+    """Pure embedding retrieval. ``score`` == semantic similarity. ``where``: a Chroma metadata filter."""
     total = collection.count()
     if total == 0 or top_k <= 0:
         return []
@@ -114,6 +116,7 @@ def retrieve(query: str, collection: Any, embedder: Embedder, *, top_k: int) -> 
         query_embeddings=[query_embedding.tolist()],
         n_results=min(top_k, total),
         include=["documents", "metadatas", "distances"],
+        where=where,
     )
 
     chunks: list[RetrievedChunk] = []
@@ -189,10 +192,11 @@ def hybrid_retrieve(
     alpha: float,
     exact_boost: float,
     candidates: int,
+    where: dict[str, Any] | None = None,
 ) -> list[RetrievedChunk]:
     """Semantic candidate generation (``candidates`` chunks), then a semantic+BM25 blend
     weighted by ``alpha``. Callers pass ``Settings.candidate_pool(top_k)``."""
-    pool = retrieve(query, collection, embedder, top_k=max(candidates, top_k))
+    pool = retrieve(query, collection, embedder, top_k=max(candidates, top_k), where=where)
     return rerank_bm25(query, pool, top_k=top_k, alpha=alpha, exact_boost=exact_boost)
 
 

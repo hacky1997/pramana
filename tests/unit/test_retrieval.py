@@ -37,6 +37,17 @@ def test_hybrid_scores_are_comparable(collection):
     assert chunks[0].metadata["source"] == "legal/privacy.txt"
 
 
+def test_retrieval_can_be_filtered_by_metadata(collection):
+    where = {"source": "legal/privacy.txt"}
+    dense = search.retrieve("terminate agreement notice", collection, EMB, top_k=3, where=where)
+    hybrid = search.hybrid_retrieve(
+        "terminate agreement notice", collection, EMB, top_k=3, alpha=0.6, exact_boost=0.15, candidates=15,
+        where=where,
+    )  # fmt: skip
+    assert dense and hybrid
+    assert {c.metadata["source"] for c in dense + hybrid} == {"legal/privacy.txt"}
+
+
 def test_empty_collection_returns_nothing():
     col = chromadb.EphemeralClient().get_or_create_collection("empty_t")
     assert search.retrieve("anything", col, EMB, top_k=5) == []

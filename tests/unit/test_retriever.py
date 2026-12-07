@@ -69,7 +69,7 @@ def test_ingest_builds_the_sidecar_and_keeps_it_in_step(kb):
     lex = _written(cfg, col)
     assert lex.count() == col.count()
     cat = {d["source"]: d for d in lex.documents()}
-    assert cat["ipc/Section_420.txt"]["doc_type"] == "statute" and cat["ipc/Section_420.txt"]["doc_hash"]
+    assert cat["ipc/Section_420.txt"]["doc_type"] == "penal_code" and cat["ipc/Section_420.txt"]["doc_hash"]
     assert {h.metadata["source"] for h in lex.search("cheating dishonestly", 5)} == {"ipc/Section_420.txt"}
 
     # Same number of chunks, different words: only an incremental sync can notice.
@@ -123,8 +123,8 @@ def test_routing_restricts_to_a_clearly_closer_document_type_only(kb):
     cfg, col, _, _ = kb
     r = Retriever(cfg, col, EMB, open_lexical(cfg, col, EMB))
     hits = r.search("whoever commits murder is punished with imprisonment under the penal code", 4)
-    assert r.last_explain.routed_type == "statute"
-    assert {h.metadata["doc_type"] for h in hits} == {"statute"}
+    assert r.last_explain.routed_type == "penal_code"
+    assert {h.metadata["doc_type"] for h in hits} == {"penal_code"}
     strict = Retriever(cfg.model_copy(update={"doc_route_margin": 0.99}), col, EMB, r.lexical)
     strict.search("whoever commits murder is punished", 4)
     assert strict.last_explain.routed_type is None  # not clearly closer: nothing restricted

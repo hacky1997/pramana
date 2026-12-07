@@ -213,9 +213,10 @@ class Settings(BaseSettings):
     # stored on every chunk and used to filter and report by type. Unlisted: the top folder.
     doc_types: dict[str, str] = Field(default_factory=lambda: {
         "legalbench/cuad": "contract", "legalbench/maud": "merger_agreement", "legalbench/contractnli": "nda",
-        "legalbench/privacy_qa": "privacy_policy", "ipc": "statute",
-        # one type for every Act: as separate types their centroids are too close to route by
-        "bns": "statute", "bnss": "statute", "bsa": "statute",
+        "legalbench/privacy_qa": "privacy_policy",
+        # By Act family: facts read like procedure, so with every Act as one type the procedural
+        # codes outrank the offence sections (docs/engagement/06-configuration.md).
+        "ipc": "penal_code", "bns": "penal_code", "bnss": "procedure_code", "bsa": "evidence_code",
     })  # fmt: skip
     # Index the corpus at server start (idempotent: unchanged chunks are skipped). On in Docker.
     auto_ingest: bool = False

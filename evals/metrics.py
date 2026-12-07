@@ -75,6 +75,13 @@ def retrieval_scores(item: EvalItem, ranked: Sequence[Ranked]) -> dict[str, floa
         out[f"hit@{k}"] = 1.0 if satisfied_at is not None and satisfied_at <= k else 0.0
         within = sum(1 for r in found_ranks if r <= k)
         out[f"recall@{k}"] = min(within, denom) / denom
+    if any(p.equivalent for p in passages):
+        # recall_eq - a gold passage also counts as found when a document stating the same
+        # provision is retrieved (its ``equivalent``).
+        eq = [next((i for i, c in enumerate(ranked, start=1) if c.source in {p.source, *p.equivalent}), None)
+              for p in passages]  # fmt: skip
+        for k in KS:
+            out[f"recall_eq@{k}"] = sum(1 for r in eq if r is not None and r <= k) / len(passages)
     return out
 
 

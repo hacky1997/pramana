@@ -303,3 +303,26 @@ def test_report_statute_table_with_prior():
     text = "\n".join(report._statute_table([("r1.json", run)], prior))
     assert "| `r1` | 3 | cerebras: q | 0.40 | 0.20 | 50% | 30% | 0.40 | 50% | 9.0 / 38k |" in text
     assert "the 5 most-cited sections" in text
+
+
+def test_recall_eq_credits_an_equivalent_document_and_strict_recall_does_not():
+    from evals.metrics import Ranked, retrieval_scores
+
+    item = EvalItem(
+        id="x", query="facts of the case", kind="statute_id", passage_match="all", source="t", source_id="x",
+        annotation_provenance="human:test", gold_passages=[
+            GoldPassage(source="ipc/Section_302.txt", match="document", equivalent=["bns/Section_103.txt"]),
+            GoldPassage(source="ipc/Section_34.txt", match="document", equivalent=["bns/Section_3.txt"]),
+        ],
+    )  # fmt: skip
+    ranked = [Ranked("bns/Section_103.txt", ""), Ranked("ipc/Section_34.txt", "")]
+    s = retrieval_scores(item, ranked)
+    assert s["recall@10"] == 0.5 and s["recall_eq@10"] == 1.0
+    assert s["recall_eq@1"] == 0.5
+    plain = item.model_copy(update={"gold_passages": [GoldPassage(source="ipc/Section_302.txt", match="document")]})
+    assert "recall_eq@10" not in retrieval_scores(plain, ranked)
+
+
+def test_only_document_matches_carry_equivalents():
+    with pytest.raises(ValueError, match="equivalents"):
+        GoldPassage(source="a.txt", match="span", spans=[(0, 5)], equivalent=["b.txt"])

@@ -322,6 +322,12 @@ def main() -> None:
     ap.add_argument("--web", action="store_true", help="allow web search in full mode")
     ap.add_argument("--sleep", type=float, default=0.0, help="seconds between items (API rate limits)")
     ap.add_argument("--label", default=None)
+    ap.add_argument(
+        "--doc-types",
+        default=None,
+        help="retrieval mode: search only these document types (comma-separated), for every retriever; "
+        "e.g. penal_code for offence identification",
+    )
     ap.add_argument("--index", default=None, help="index version to evaluate (default: the active one)")
     ap.add_argument("--out", default=None)
     ap.add_argument(
@@ -431,20 +437,26 @@ def main() -> None:
                 route_doc_types=settings.route_doc_types,
             )  # fmt: skip
 
+        types = [t.strip() for t in args.doc_types.split(",")] if args.doc_types else None
+        where = {"doc_type": {"$in": types}} if types else None
+        meta["doc_types_filter"] = types
+
         def search(q: str) -> list[Ranked]:
             if args.retriever == "dense":
-                chunks = retrieve(q, collection, embedder, top_k=k)
+                chunks = retrieve(q, collection, embedder, top_k=k, where=where)
             elif args.retriever == "scoped":
-                chunks = scoped.search(q, k, mode="scoped")
+                chunks = scoped.search(q, k, mode="scoped", doc_types=types)
             else:
                 chunks = hybrid_retrieve(
                     q, collection, embedder, top_k=k, alpha=settings.hybrid_alpha,
-                    exact_boost=settings.exact_ref_boost, candidates=settings.candidate_pool(k),
+                    exact_boost=settings.exact_ref_boost, candidates=settings.candidate_pool(k), where=where,
                 )  # fmt: skip
             return ranked(chunks)
 
         rows = run_retrieval(items, search)
         keys = ["rr"] + [f"hit@{k}" for k in KS] + [f"recall@{k}" for k in KS]
+        if any(p.equivalent for i in items for p in i.gold_passages):
+            keys += [f"recall_eq@{k}" for k in KS]
         if spans:
             keys += [f"{m}@{k}" for m in ("char_recall", "char_precision", "doc_hit") for k in SPAN_KS]
         if graded:

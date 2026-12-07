@@ -39,6 +39,9 @@ class GoldPassage(BaseModel):
     spans: list[tuple[int, int]] = Field(default_factory=list)
     # Graded relevance (0-4, e.g. ACORD's lawyer ratings 1-5 stars minus one), for document matches.
     grade: int | None = Field(None, ge=0, le=4)
+    # Other documents stating the same provision (e.g. the BNS section a repealed IPC section became),
+    # for document matches; credited only by the recall_eq metrics, never by the strict ones.
+    equivalent: list[str] = Field(default_factory=list)
 
     @field_validator("quotes")
     @classmethod
@@ -63,6 +66,8 @@ class GoldPassage(BaseModel):
             raise ValueError("only span-matched passages carry spans")
         if self.grade is not None and self.match != "document":
             raise ValueError("only document-matched passages carry a grade")
+        if self.equivalent and self.match != "document":
+            raise ValueError("only document-matched passages carry equivalents")
         return self
 
 

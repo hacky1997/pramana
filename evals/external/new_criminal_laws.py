@@ -17,6 +17,9 @@ checked here by sha256; nothing from them is committed:
 Each section becomes a document (data/kb/{bns,bnss,bsa}/Section_<n>.txt), as the IPC sections are.
 Schedules are not included.
 
+Run after evals.external.iltur_lsi: it also records on the IPC datasets, in place, each label's BNS
+counterpart (``equivalent``).
+
 IL-TUR restated: a case keeps its court-cited IPC sections as labels only if every one of them maps
 to exactly one BNS section in the table, and none is one of the CrPC sections IL-TUR mislabels as IPC
 (CRPC_LABELS); every other case is excluded and counted. The facts (the
@@ -274,12 +277,25 @@ def install(kb: Path = KB, raw: Path = RAW) -> dict[str, int]:
     return counts
 
 
+def bns_of(source: str, table: dict[str, set[int]]) -> set[int]:
+    """The BNS sections an IL-TUR IPC label corresponds to (none for the CrPC labels)."""
+    key = ipc_key(source)
+    if key in CRPC_LABELS:
+        return set()
+    return table.get(key) or table.get(re.match(r"\d+[A-Z]*", key).group(), set())  # type: ignore[union-attr]
+
+
 def restate_iltur(table: dict[str, set[int]]) -> dict[str, dict[str, int]]:
+    """Writes the BNS datasets, and records on both the IPC and the BNS gold the other code's
+    section(s) stating the same provision (``GoldPassage.equivalent``, for the recall_eq metrics)."""
     report = {}
     for src, (dataset, ids) in ILTUR.items():
-        items, crpc, unmapped = [], 0, 0
+        ipc_items, items, crpc, unmapped = [], [], 0, 0
         for item in load_dataset(src):
             sources = [p.source for p in item.gold_passages]
+            ipc_items.append(EvalItem.model_validate({**item.model_dump(), "gold_passages": [
+                {**p.model_dump(), "equivalent": [f"bns/Section_{n}.txt" for n in sorted(bns_of(p.source, table))]}
+                for p in item.gold_passages]}))  # fmt: skip
             if any(ipc_key(s) in CRPC_LABELS for s in sources):
                 crpc += 1
                 continue
@@ -289,9 +305,12 @@ def restate_iltur(table: dict[str, set[int]]) -> dict[str, dict[str, int]]:
                 continue
             items.append(EvalItem.model_validate({**item.model_dump(),
                 "id": item.id.replace("iltur-lsi", "iltur-lsi-bns", 1),
-                "gold_passages": [GoldPassage(source=f"bns/Section_{n}.txt", match="document") for n in gold],
+                "gold_passages": [GoldPassage(source=f"bns/Section_{n}.txt", match="document",
+                                              equivalent=sorted(s for s in sources if n in bns_of(s, table)))
+                                  for n in gold],
                 "annotation_provenance": PROVENANCE, "group": "iltur/lsi-bns",
             }))  # fmt: skip
+        write_dataset(src, ipc_items)  # same items, now with their BNS equivalents
         write_dataset(dataset, items)
         ids.write_text("\n".join(i.id for i in items) + "\n", encoding="utf-8")
         report[src.name] = {"kept": len(items), "excluded_crpc_label": crpc, "excluded_not_one_to_one": unmapped}

@@ -56,6 +56,11 @@ def test_restated_cases_drop_crpc_labels_and_unmapped_ones(tmp_path: Path, monke
     assert [p.source for p in items["d"].gold_passages] == ["bns/Section_118.txt"]
     assert items["a"].id == "iltur-lsi-bns:a" and items["a"].query == "facts"
     assert ids.read_text().split() == ["iltur-lsi-bns:a", "iltur-lsi-bns:d"]
+    # each code's gold names the other code's section stating the same provision; never for CrPC labels
+    assert items["d"].gold_passages[0].equivalent == ["ipc/Section_324.txt", "ipc/Section_326.txt"]
+    ipc = {i.source_id: i for i in load_dataset(src)}
+    assert [p.equivalent for p in ipc["b"].gold_passages] == [["bns/Section_103.txt"], []]
+    assert [p.equivalent for p in ipc["c"].gold_passages] == [["bns/Section_64.txt", "bns/Section_65.txt"]]
 
 
 def test_sections_are_found_in_order_and_headings_between_them_dropped():
