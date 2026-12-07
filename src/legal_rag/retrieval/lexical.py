@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS docs(
     source TEXT PRIMARY KEY, doc_type TEXT, title TEXT, head TEXT, chunks INTEGER, card BLOB, meta TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
     title, head, source UNINDEXED, tokenize='porter unicode61');
+CREATE TABLE IF NOT EXISTS build(key TEXT PRIMARY KEY, value TEXT);
 """
 
 
@@ -226,9 +227,24 @@ class LexicalIndex:
                 self._db.execute(f"DELETE FROM {table}")  # noqa: S608 (fixed table names)
         for source, doc_rows in by_source.items():
             self.replace_document(source, doc_rows)
+        with self._lock:
+            self._record_build()
         self.embed_cards(embedder)
 
+    def _record_build(self) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO build(key, value) VALUES ('head_chars', ?)", (str(self.head_chars),)
+            )
+
     # ── reads ─────────────────────────────────────────────────────────────
+
+    def built_head_chars(self) -> int | None:
+        """The ``head_chars`` the stored document heads and cards were built with (None: unknown,
+        a sidecar from before this was recorded)."""
+        with self._lock:
+            row = self._db.execute("SELECT value FROM build WHERE key = 'head_chars'").fetchone()
+        return int(row[0]) if row else None
 
     def count(self) -> int:
         with self._lock:
@@ -319,7 +335,9 @@ def open_lexical(config: Any, collection: Any, embedder: Any, *, persistent: boo
     path = sidecar_path(config.vector_db_dir, collection.name) if persistent else None
     index = LexicalIndex(path, head_chars=config.doc_head_chars, max_terms=config.lexical_max_terms)
     expected = int(collection.count())
-    if index.count() != expected:
+    # Rebuilt when out of step with the vector store, or built with another DOC_HEAD_CHARS: document
+    # heads and cards are stored, so a changed setting would otherwise have no effect at all.
+    if index.count() != expected or index.built_head_chars() != config.doc_head_chars:
         logger.info("Building the lexical index for %s (%d chunks)", collection.name, expected)
         index.rebuild(scan(collection, ("documents", "metadatas")), embedder)
     else:

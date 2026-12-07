@@ -172,3 +172,23 @@ def test_agent_tools_scope_to_a_document_and_find_provisions_by_full_text(kb):
     assert res.n_results and all(c.metadata["source"].endswith("Acme Corp NDA.txt") for c in res.pool)
     prov = tb.run("lookup_provision", {"number": "420", "kind": "section"}, [])
     assert prov.n_results and {c.metadata["source"] for c in prov.pool} == {"ipc/Section_420.txt"}
+
+
+def test_a_changed_doc_head_chars_rebuilds_the_stored_heads(kb, monkeypatch):
+    """Document heads and cards are stored in the sidecar: a new DOC_HEAD_CHARS must take effect."""
+    cfg, col, _, _ = kb
+    lex = open_lexical(cfg, col, EMB)
+    assert lex.built_head_chars() == cfg.doc_head_chars
+    lex.close()
+    small = cfg.model_copy(update={"doc_head_chars": 100})
+    again = open_lexical(small, col, EMB)
+    assert again.built_head_chars() == 100
+    with sqlite3.connect(again.path) as db:
+        assert max(len(h) for (h,) in db.execute("SELECT head FROM docs")) <= 100
+
+
+def test_the_sidecar_ingest_wrote_is_not_rebuilt_on_open(kb, monkeypatch):
+    cfg, col, _, _ = kb
+    _written(cfg, col).close()
+    monkeypatch.setattr(LexicalIndex, "rebuild", lambda *a, **k: pytest.fail("rebuilt an up-to-date sidecar"))
+    assert open_lexical(cfg, col, EMB).count() == col.count()
