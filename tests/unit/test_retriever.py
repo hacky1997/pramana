@@ -1,4 +1,4 @@
-"""The scoped retriever and its lexical sidecar (retrieval/retriever.py, retrieval/lexical.py)."""
+"""The scoped retriever, its rerank stage and its lexical sidecar (retrieval/retriever.py, retrieval/lexical.py)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import sqlite3
 import numpy as np
 import pytest
 
+from legal_rag.retrieval import retriever as mod
 from legal_rag.retrieval.lexical import LexicalIndex, fts_query, open_lexical, title_of
 from legal_rag.retrieval.retriever import Explain, Retriever, rrf
 from legal_rag.retrieval.search import RetrievedChunk
@@ -192,3 +193,25 @@ def test_the_sidecar_ingest_wrote_is_not_rebuilt_on_open(kb, monkeypatch):
     _written(cfg, col).close()
     monkeypatch.setattr(LexicalIndex, "rebuild", lambda *a, **k: pytest.fail("rebuilt an up-to-date sidecar"))
     assert open_lexical(cfg, col, EMB).count() == col.count()
+
+
+# ── The optional cross-encoder rerank stage ──
+
+
+class FakeCrossEncoder:
+    def predict(self, pairs, **_):
+        return [1.0 if "Section 302" in text else 0.0 for _, text in pairs]
+
+
+def test_rerank_orders_candidates_by_the_cross_encoder(kb, monkeypatch):
+    cfg, col, _, _ = kb
+    monkeypatch.setattr(mod, "_cross_encoder", lambda name, device: FakeCrossEncoder())
+    base = cfg.model_copy(update={"route_doc_types": False})
+    lexical = open_lexical(base, col, EMB)
+
+    on = mod.Retriever(base.model_copy(update={"rerank_model": "fake/reranker"}), col, EMB, lexical)
+    hits = on.search("punishment for an offence", 3)
+    assert hits[0].metadata["source"] == "ipc/Section_302.txt" and hits[0].score == 1.0
+
+    off = mod.Retriever(base, col, EMB, lexical)
+    assert all(h.score < 1.0 for h in off.search("punishment for an offence", 3))  # RRF scores: no rerank
