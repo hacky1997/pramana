@@ -214,6 +214,8 @@ class Settings(BaseSettings):
     doc_types: dict[str, str] = Field(default_factory=lambda: {
         "legalbench/cuad": "contract", "legalbench/maud": "merger_agreement", "legalbench/contractnli": "nda",
         "legalbench/privacy_qa": "privacy_policy", "ipc": "statute",
+        # one type for every Act: as separate types their centroids are too close to route by
+        "bns": "statute", "bnss": "statute", "bsa": "statute",
     })  # fmt: skip
     # Index the corpus at server start (idempotent: unchanged chunks are skipped). On in Docker.
     auto_ingest: bool = False
