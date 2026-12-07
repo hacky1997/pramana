@@ -63,6 +63,15 @@ def test_unknown_names_and_secrets_in_a_profile_are_refused(clean, line):
         profile.apply([_write(clean / "p.env", line + "\n")])
 
 
+def test_set_overrides_the_profiles_and_is_checked_like_them(clean):
+    a = _write(clean / "a.env", "TOP_K=7\nMAX_AGENT_STEPS=4\n")
+    for bad, why in (("TOPK=5", "not a setting"), ("GROQ_API_KEY=gsk-x", "secret"), ("TOP_K", "KEY=VALUE")):
+        with pytest.raises(SystemExit, match=why):
+            profile.apply([a], overrides=[bad])
+    s = profile.apply([a], overrides=["TOP_K=2"])
+    assert (s.top_k, s.max_agent_steps) == (2, 4)
+
+
 def test_location_the_machine_sets_wins_over_the_profile(clean):
     os.environ["VECTOR_DB_DIR"] = "/data/index"
     s = profile.apply([_write(clean / "p.env", "VECTOR_DB_DIR=vector_db_kb\nCORPUS_DIR=data/kb\n")])

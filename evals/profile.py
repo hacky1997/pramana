@@ -57,16 +57,23 @@ def _by_env_name(fields: Sequence[str]) -> dict[str, str]:
     return {env: f for f in fields for env in _env_names(f)}
 
 
-def read_profiles(paths: Sequence[str | Path]) -> dict[str, str]:
-    """The profiles' settings, later files overriding earlier ones. Unknown names and secrets are
-    refused: a typo would otherwise silently measure the default."""
+def read_profiles(paths: Sequence[str | Path], overrides: Sequence[str] = ()) -> dict[str, str]:
+    """The profiles' settings, later files overriding earlier ones, then ``overrides`` ("KEY=VALUE",
+    e.g. one value of a sweep). Unknown names and secrets are refused: a typo would otherwise
+    silently measure the default."""
     from dotenv import dotenv_values
 
     known = _by_env_name(list(Settings.model_fields))
     secret = _by_env_name(sorted(secret_fields()))
     merged: dict[str, str] = {}
-    for p in paths:
-        for key, value in dotenv_values(p).items():
+    sources: list[tuple[str | Path, dict[str, str | None]]] = [(p, dict(dotenv_values(p))) for p in paths]
+    for o in overrides:
+        key, sep, value = o.partition("=")
+        if not sep:
+            raise SystemExit(f"--set {o}: expected KEY=VALUE")
+        sources.append(("--set", {key.strip(): value.strip()}))
+    for p, values in sources:
+        for key, value in values.items():
             name = key.upper()
             if name in secret:
                 raise SystemExit(f"{p}: {key} is a secret - keep it in .env, never in a profile")
@@ -76,7 +83,7 @@ def read_profiles(paths: Sequence[str | Path]) -> dict[str, str]:
     return merged
 
 
-def apply(paths: Sequence[str | Path], env_file: str | Path = ".env") -> Settings:
+def apply(paths: Sequence[str | Path], env_file: str | Path = ".env", overrides: Sequence[str] = ()) -> Settings:
     """Build the process-wide settings from the profiles (see the module docstring) and make
     ``get_settings()`` return them, so no code path can read ``.env`` behind the profile's back."""
     from dotenv import dotenv_values
@@ -88,7 +95,7 @@ def apply(paths: Sequence[str | Path], env_file: str | Path = ".env") -> Setting
             f"behaviour settings in the environment: {', '.join(leaked)} - put them in a profile "
             "(evals/profiles/) so the run is reproducible from the repository"
         )
-    profile = read_profiles(paths)
+    profile = read_profiles(paths, overrides)
     secret_env = _by_env_name(sorted(secret_fields()))
     if Path(env_file).is_file():
         for key, value in dotenv_values(env_file).items():

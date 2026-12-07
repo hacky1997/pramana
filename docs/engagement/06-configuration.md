@@ -64,9 +64,11 @@ Agent and LLM settings follow the same rule on a dev sample end to end (next sec
 
 ## Retrieval experiments (dev)
 
-Reference: the current configuration (`evals/profiles/sweep/base.env`), run twice - identical on all
-250 dev questions (retrieval is deterministic at these depths). `python -m evals.compare --decide evals/results/dev` applies the
-rule above; no tested value was adopted:
+Reference: the current configuration (`--profile evals/profiles/kb.env`), run twice - identical on
+all 250 dev questions (retrieval is deterministic at these depths). Each tested value is one setting
+on top of it (`--set FUSION_K=10`; every result records its full configuration and hash).
+`python -m evals.compare --decide evals/results/dev` applies the rule above; no tested value was
+adopted:
 
 | Value | LegalBench-RAG char recall@8 | doc hit@1 | char recall@64 | IL-TUR recall@10 | Decision |
 |---|---|---|---|---|---|

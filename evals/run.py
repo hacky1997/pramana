@@ -316,6 +316,14 @@ def main() -> None:
         "profile the run is hermetic: behaviour comes only from the profiles and the code defaults, "
         ".env supplies API keys only (evals/profile.py).",
     )
+    ap.add_argument(
+        "--set",
+        action="append",
+        default=None,
+        metavar="KEY=VALUE",
+        help="a setting on top of the profiles, repeatable (e.g. one value of a sweep: --set FUSION_K=10); "
+        "checked like a profile entry and recorded in the result",
+    )
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--subset", default=None, help="file with one item id per line (fixed comparison subset)")
     ap.add_argument("--kinds", default=None, help="comma-separated kinds to keep")
@@ -355,10 +363,10 @@ def main() -> None:
     if args.limit:
         items = items[: args.limit]
 
-    if args.profile:
+    if args.profile or args.set:
         from evals import profile as profile_mod
 
-        settings = profile_mod.apply(args.profile)
+        settings = profile_mod.apply(args.profile or [], overrides=args.set or [])
     else:
         print("warning: no --profile: settings come from .env and the environment; the run is not reproducible")
         settings = get_settings()
@@ -413,8 +421,9 @@ def main() -> None:
     from evals import profile as profile_mod
 
     meta.update(
-        hermetic=bool(args.profile),
+        hermetic=bool(args.profile or args.set),
         profiles=[{"path": str(p), "sha256": _sha256(str(p))} for p in args.profile or []],
+        overrides=list(args.set or []),
         config=profile_mod.resolved(settings),
         config_sha256=profile_mod.config_sha256(settings),
         locations=profile_mod.locations(settings),
