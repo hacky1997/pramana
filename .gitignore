@@ -34,3 +34,6 @@ logs/
 /data/clauses/
 # engagement run logs (build timings, server logs)
 /.engagement/
+
+# Claude Code personal settings
+.claude/settings.local.json
