@@ -176,7 +176,7 @@ All settings are environment variables (or `.env`), typed and validated in
 | `MAX_AGENT_STEPS`, `RUN_MAX_LLM_CALLS`, `RUN_MAX_TOKENS`, `RUN_TIMEOUT_S` | 6, 24, 60000, 90 | per-question cost and latency bounds, enforced in the app |
 | `LLM_FALLBACK_PROVIDERS` | – | e.g. `cerebras,gemini`: tried in order when the main provider fails |
 | `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | – | traces, tokens and cost per call and per user (self-hosted Langfuse); no prompt text unless `LANGFUSE_CAPTURE_IO=true` |
-| `WEB_SEARCH_ENABLED` | `true` | lets the agent fetch public web pages |
+| `WEB_SEARCH_ENABLED` | `false` | lets the agent fetch public web pages (off by default: AGENTS.md §6) |
 
 ## Known limitations
 

@@ -83,3 +83,9 @@ def test_startup_warns_about_removed_settings(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING):
         warn_removed_settings()
     assert "GROQ_TIMEOUT" in caplog.text and "LLM_TIMEOUT" in caplog.text
+
+
+def test_web_search_is_off_unless_turned_on():
+    """AGENTS.md §6: the agent reads untrusted documents, so it may not send text to an external
+    search engine by default."""
+    assert Settings.model_fields["web_search_enabled"].default is False

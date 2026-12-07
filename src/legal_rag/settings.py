@@ -118,7 +118,7 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     gemini_reasoning_effort: str | None = None
     mistral_api_key: SecretStr = SecretStr("")
-    mistral_model: str = "mistral-small-latest"
+    mistral_model: str = "mistral-small-2603"  # pinned: what "mistral-small-latest" served on 2026-12-07
     mistral_base_url: str = "https://api.mistral.ai/v1"
     mistral_reasoning_effort: str | None = None
     openai_api_key: SecretStr = SecretStr("")
@@ -240,7 +240,9 @@ class Settings(BaseSettings):
     run_timeout_s: float = Field(90.0, ge=5.0)
 
     # ── Web search ────────────────────────────────────────────────────────
-    web_search_enabled: bool = True
+    # Off unless a recorded decision turns it on (AGENTS.md §6): the agent reads untrusted documents
+    # and would choose the text it sends to an external search engine.
+    web_search_enabled: bool = False
     web_search_num_results: int = Field(5, ge=1, le=20)
     web_search_timeout: int = Field(8, ge=1, le=60)
     # Hard limit on one web search, fetches included (also cut to the run's remaining time).
