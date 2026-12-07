@@ -12,7 +12,7 @@ checked here by sha256; nothing from them is committed:
 * BSA, Act 47 of 2023 - Gazette of India Extraordinary, 25 December 2023 (CG-DL-E-25122023-250882).
 * IPC -> BNS correspondence table: "Correspondence table and comparison summary of the BNS to the
   IPC", A. K. Yadav, IPS, Director, Central Academy for Police Training, Bhopal (BPR&D); the copy
-  hosted by Kerala Prisons. Written by a person, not an LLM (AGENTS rule 6).
+  hosted by Kerala Prisons. Written by a person, not an LLM (AGENTS.md §9).
 
 Each section becomes a document (data/kb/{bns,bnss,bsa}/Section_<n>.txt), as the IPC sections are.
 Schedules are not included.

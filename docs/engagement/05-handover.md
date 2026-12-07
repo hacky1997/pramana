@@ -101,7 +101,7 @@ and tool call with tokens and cost, no prompt text unless `LANGFUSE_CAPTURE_IO=t
 1. **Statute identification from facts** stays below the no-retrieval prior at retrieval level
    (16.5% vs 40.2% recall@10): facts don't use statute wording. Next: a statute-aware step - map facts
    to offence elements before retrieving, or train a classifier on IL-TUR's train split (the labels
-   are court citations, admissible under AGENTS rule 6).
+   are court citations, admissible under AGENTS.md §9).
 2. **Precision** is low by construction (~1,500-character chunks vs ~300-character answers). Smaller
    chunks lost more recall than they gained (measured); the next lever is extracting the answer span
    from the retrieved chunk for the citation.

@@ -22,21 +22,21 @@ Instructions for any AI coding agent working in this repo. This is an AI system 
 
 | Fact | Value | Evidence (path, or who confirmed and when) |
 |---|---|---|
-| Customer problem, one sentence | TBD | |
-| Success metric and target | TBD | |
-| Out of scope | TBD | |
-| Users and their workflow | TBD | |
-| Language, framework, versions | TBD | |
-| Model provider and exact model ID | TBD | |
-| Hosting (our cloud, customer cloud, on-prem) | TBD | |
-| Customer systems we integrate with | TBD | |
-| Data that must not leave customer boundary | TBD | |
-| Actions that need human approval at runtime | TBD | |
-| Install command | TBD | |
-| Run command | TBD | |
-| Test command | TBD | |
-| Lint and type-check command | TBD | |
-| Eval command and pass threshold | TBD | |
+| Customer problem, one sentence | A legal-operations team must find the exact clause or provision, quote it and say where it is | `docs/engagement/01-discovery.md` (Client and users) |
+| Success metric and target | Targets per dimension (doc hit@8 ≥ 0.90; char recall@8 above the prototype beyond its 95% CI; p95 ≤ 30 s; …) | `docs/engagement/01-discovery.md` (Success criteria) |
+| Out of scope | Managed vector database and horizontal scaling; answer-correctness labels; UI redesign | `docs/engagement/01-discovery.md` (Scope) |
+| Users and their workflow | In-house counsel, privacy analyst, Indian criminal-law researcher; their questions are the benchmark datasets' questions | `docs/engagement/01-discovery.md`; maintainer, 2026-12-07 |
+| Language, framework, versions | Python ≥3.11,<3.14 (Docker image 3.11); LangGraph ≥1.0, FastAPI, Chroma ≥1.0, sentence-transformers | `pyproject.toml`, `Dockerfile` |
+| Model provider and exact model ID | Free tiers: Groq `qwen/qwen3.8-27b`, Cerebras `qwen-3.8-27b`, Gemini `gemini-3.5-flash-lite`; embedder `BAAI/bge-small-en-v1.5` | `src/legal_rag/settings.py`, `evals/profiles/llm-*.env`; each ID listed by its provider's models API, 2026-12-07 |
+| Hosting (our cloud, customer cloud, on-prem) | Reference deployment: one container or process on the maintainer's machine | `Dockerfile`, `docker-compose.yml`; Claude, delegated by the maintainer, 2026-12-07 |
+| Customer systems we integrate with | None | no integration code in `src/`; Claude, delegated by the maintainer, 2026-12-07 |
+| Data that must not leave customer boundary | Corpus is public licensed datasets: may go to hosted LLM APIs, never into git (licences); traces carry no prompt text | `settings.py` (`langfuse_capture_io=False`); Claude, delegated by the maintainer, 2026-12-07 |
+| Actions that need human approval at runtime | Document upload and delete: admin key (`/admin`, 404 when no key is set). Web search: off unless turned on by a §9 decision | `src/legal_rag/api/admin.py:46`, `settings.py` (`web_search_enabled`) |
+| Install command | `uv sync --frozen` | `.github/workflows/ci.yml` |
+| Run command | `uv run legal-rag serve` | `Dockerfile` |
+| Test command | `uv run pytest` | `.github/workflows/ci.yml` |
+| Lint and type-check command | `uv run ruff check src tests && uv run ruff format --check src tests`; `uv run mypy` | `.github/workflows/ci.yml` |
+| Eval command and pass threshold | CI: `evals.run --mode retrieval` + `evals.gate` (fixed tolerances, synthetic corpus). Real data: `docs/engagement/05-handover.md` §4; passes when `python -m evals.compare` finds no primary or guard metric worse than the committed R5 runs | `.github/workflows/ci.yml`, `evals/gate.py`, `evals/compare.py`; Claude, delegated by the maintainer, 2026-12-07 |
 
 First session in this repo: fill what the repo proves, cite the path, then ask the human for the rest in one batch. Show the proposed edits before saving them.
 
@@ -127,6 +127,21 @@ Settled by a human. Do not reopen or work around these; if one blocks the task, 
 
 | Date | Decision | Why | Decided by |
 |---|---|---|---|
+| ≤ 2026-12-07 | Every number in a results table or doc comes from a committed `evals/results/*.json` produced by an actual run | An invented number looks exactly like a measured one | maintainer |
+| ≤ 2026-12-07 | Ground truth is human annotation or deterministic derivation, never an LLM; every dataset row carries `source`, `source_id`, `annotation_provenance` | LLM labels would let an LLM-based system win by construction | maintainer |
+| ≤ 2026-12-07 | Never invent dataset identifiers, payloads or example rows; if a dataset is not downloaded, stop and say so | Same as §4, for datasets | maintainer |
+| ≤ 2026-12-07 | No bare `except`: catch specific exceptions, log with context; the agent graph always reaches its terminal node | A swallowed error is a silent wrong answer | maintainer |
+| ≤ 2026-12-07 | Configuration lives in `src/legal_rag/settings.py`; no magic constants elsewhere | One place to read and change behaviour | maintainer |
+| ≤ 2026-12-07 | Commit at each milestone, the message naming it; never push | Reviewable history; the maintainer publishes | maintainer |
+| ≤ 2026-12-07 | Free LLM tiers only; a paid API needs approval first | Cost | maintainer |
+| ≤ 2026-12-07 | Secrets (`.env`, `API_KEYS.txt`, `server.log`) are never printed or committed; dataset text is never committed | Security; dataset licences | maintainer |
+| ≤ 2026-12-07 | Observability: self-hosted Langfuse, no prompt text; budgets stay in the app | Legal text stays out of traces | maintainer |
+| 2026-12-07 | Statutes are typed by Act family (`penal_code`, `procedure_code`, `evidence_code`); offence questions are filtered by the caller | Case facts read like procedure: unfiltered, the procedure code outranks the offences (`docs/engagement/06-configuration.md`) | maintainer |
+| 2026-12-07 | IL-TUR restated in the BNS: one-to-one mappings only (CAPT Bhopal table); cases citing IPC labels {13, 161, 164, 200, 437, 438, 482} excluded | Those labels are CrPC sections mislabelled as IPC (`docs/engagement/01-discovery.md`) | maintainer |
+| 2026-12-07 | Report strict recall and recall crediting the IPC↔BNS equivalent; keep the old IPC results, with a note | The same provision exists in both codes | maintainer |
+| 2026-12-07 | Web search is off by default | §6: an agent reading untrusted documents must not send text out without approval | maintainer |
+| 2026-12-07 | Model IDs are pinned; `mistral-small-latest` → `mistral-small-2603` | §6; the alias pointed there on 2026-12-07 (Mistral models API) | Claude, delegated by the maintainer |
+| 2026-12-07 | The benchmark datasets' questions stand in for real users; a real-data change passes when `evals.compare` finds no primary or guard metric worse than the committed R5 runs | No customer traffic exists yet; reuses the decision rule already in use | Claude, delegated by the maintainer |
 
 ## 10. Temporary deviations
 

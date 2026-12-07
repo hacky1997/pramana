@@ -9,7 +9,7 @@ privacy policies from PrivacyQA) and one benchmark file per source: each questio
 document ("Consider the Non-Disclosure Agreement between X and Y; <question>") and carries the
 character spans that answer it.
 
-Ground truth (AGENTS rule 6): the spans are the source datasets' human annotations (CUAD and MAUD
+Ground truth (AGENTS.md §9): the spans are the source datasets' human annotations (CUAD and MAUD
 lawyer labels, ContractNLI evidence spans, PrivacyQA crowd relevance), mapped to offsets
 deterministically by the benchmark's authors. An LLM wrote only the document titles in the
 question prefix - phrasing, not a label. Every span is re-checked here against the text.

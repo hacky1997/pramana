@@ -3,7 +3,7 @@
 Engagement brief for taking the Agentic Legal RAG prototype to a real deployment. Written the
 way a forward-deployed engineer opens an engagement: who the users are, what they need answered,
 what data they have, and how we will know it works. Targets here are **targets**; measured values
-live only in `evals/results/*.json` and the reports built from them (AGENTS rule 5).
+live only in `evals/results/*.json` and the reports built from them (AGENTS.md §9).
 
 ## Client and users
 
@@ -35,7 +35,7 @@ Measured on the downloaded files (2026-12-05). LegalBench-RAG archive: `LegalBen
 The paper reports 6,858 LegalBench-RAG queries; the current release has 6,889 (977 ContractNLI
 vs. 946 in the paper).
 
-### Why these labels are admissible ground truth (AGENTS rule 6)
+### Why these labels are admissible ground truth (AGENTS.md §9)
 
 - **LegalBench-RAG gold spans** are the human annotations of the source datasets, mapped to
   character offsets deterministically: CUAD's expert clause quotes, MAUD's lawyer annotations,
