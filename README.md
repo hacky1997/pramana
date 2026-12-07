@@ -53,6 +53,15 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261205-120616-881fcbe-retrieval-hybrid-R0-lbrag-sample-hybrid` | hybrid | 66396 | 65% | 76% | 28% | 51% | 1.7% | 22% / 30% / 2% / 56% | 0.05s |
 | `20261205-145803-2b88d05-retrieval-scoped-F1-lbrag-sample-scoped` | scoped | 66396 | 92% | 94% | 51% | 90% | 3.1% | 77% / 44% / 14% / 68% | 0.36s |
 | `20261206-150726-68bf065-retrieval-scoped-R2-lbrag-sample-scoped` | scoped | 66396 | 92% | 94% | 51% | 90% | 3.1% | 77% / 44% / 14% / 68% | 0.40s |
+| `20261207-083413-2415bd9-retrieval-scoped-R3-lbrag-sample-scoped` | scoped | 67789 | 93% | 94% | 51% | 90% | 3.1% | 78% / 43% / 14% / 67% | 0.40s |
+| `20261207-083833-2415bd9-retrieval-dense-R3-lbrag-sample-dense` | dense | 67789 | 61% | 68% | 30% | 49% | 2.1% | 19% / 35% / 2% / 66% | 0.02s |
+| `20261207-083944-2415bd9-retrieval-hybrid-R3-lbrag-sample-hybrid` | hybrid | 67789 | 65% | 76% | 28% | 51% | 1.8% | 22% / 30% / 2% / 57% | 0.04s |
+| `20261207-085229-a26c61b-retrieval-scoped-R4-lbrag-sample-scoped` | scoped | 67789 | 93% | 94% | 51% | 90% | 3.1% | 78% / 43% / 14% / 67% | 0.34s |
+| `20261207-085647-a26c61b-retrieval-dense-R4-lbrag-sample-dense` | dense | 67789 | 61% | 68% | 30% | 49% | 2.1% | 19% / 35% / 2% / 66% | 0.02s |
+| `20261207-085754-a26c61b-retrieval-hybrid-R4-lbrag-sample-hybrid` | hybrid | 67789 | 65% | 76% | 28% | 51% | 1.8% | 22% / 30% / 2% / 57% | 0.04s |
+| `20261207-093815-7c22dc6-retrieval-scoped-R5-lbrag-sample-scoped` | scoped | 67789 | 93% | 94% | 51% | 90% | 3.1% | 78% / 43% / 14% / 67% | 0.34s |
+| `20261207-094220-7c22dc6-retrieval-dense-R5-lbrag-sample-dense` | dense | 67789 | 61% | 68% | 30% | 49% | 2.1% | 19% / 35% / 2% / 66% | 0.02s |
+| `20261207-094333-7c22dc6-retrieval-hybrid-R5-lbrag-sample-hybrid` | hybrid | 67789 | 65% | 76% | 28% | 51% | 1.8% | 22% / 30% / 2% / 57% | 0.04s |
 
 **Real knowledge base - statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, retrieved from the whole 814-document knowledge base)
 
@@ -62,6 +71,28 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261205-120640-881fcbe-retrieval-hybrid-R0-iltur-hybrid` | hybrid | 0% | 1% | 1% | 0.00 |
 | `20261205-150021-2b88d05-retrieval-scoped-F1-iltur-scoped` | scoped | 5% | 8% | 16% | 0.01 |
 | `20261206-150953-68bf065-retrieval-scoped-R2-iltur-scoped` | scoped | 5% | 8% | 16% | 0.01 |
+| `20261207-070702-ff4e3b6-retrieval-dense-R0-acord-test-dense` | dense | 79% | 47% | 79% | 0.35 |
+| `20261207-070724-ff4e3b6-retrieval-hybrid-R0-acord-test-hybrid` | hybrid | 70% | 42% | 70% | 0.34 |
+| `20261207-070746-ff4e3b6-retrieval-scoped-R0-acord-test-scoped` | scoped | 74% | 58% | 74% | 0.34 |
+| `20261207-083632-2415bd9-retrieval-scoped-R3-iltur-scoped` | scoped | 0% | 1% | 2% | 0.00 |
+| `20261207-083808-2415bd9-retrieval-scoped-R3-iltur-bns-scoped` | scoped | 0% | 1% | 2% | 0.00 |
+| `20261207-083848-2415bd9-retrieval-dense-R3-iltur-dense` | dense | 0% | 1% | 1% | 0.00 |
+| `20261207-083901-2415bd9-retrieval-dense-R3-iltur-bns-dense` | dense | 0% | 1% | 1% | 0.00 |
+| `20261207-084005-2415bd9-retrieval-hybrid-R3-iltur-hybrid` | hybrid | 0% | 0% | 0% | 0.00 |
+| `20261207-084021-2415bd9-retrieval-hybrid-R3-iltur-bns-hybrid` | hybrid | 0% | 0% | 1% | 0.00 |
+| `20261207-085439-a26c61b-retrieval-scoped-R4-iltur-scoped` | scoped | 0% | 1% | 2% | 0.00 |
+| `20261207-085622-a26c61b-retrieval-scoped-R4-iltur-bns-scoped` | scoped | 0% | 1% | 2% | 0.00 |
+| `20261207-085702-a26c61b-retrieval-dense-R4-iltur-dense` | dense | 0% | 1% | 1% | 0.00 |
+| `20261207-085716-a26c61b-retrieval-dense-R4-iltur-bns-dense` | dense | 0% | 1% | 1% | 0.00 |
+| `20261207-085814-a26c61b-retrieval-hybrid-R4-iltur-hybrid` | hybrid | 0% | 0% | 0% | 0.00 |
+| `20261207-085831-a26c61b-retrieval-hybrid-R4-iltur-bns-hybrid` | hybrid | 0% | 0% | 1% | 0.00 |
+| `20261207-095031-d1cdcbc-retrieval-scoped-R5-iltur-penal-scoped` | scoped | 2% | 3% | 6% | 0.01 |
+| `20261207-095210-d1cdcbc-retrieval-scoped-R5-iltur-bns-penal-scoped` | scoped | 3% | 5% | 9% | 0.01 |
+| `20261207-095231-d1cdcbc-retrieval-dense-R5-iltur-penal-dense` | dense | 1% | 3% | 4% | 0.00 |
+| `20261207-095246-d1cdcbc-retrieval-dense-R5-iltur-bns-penal-dense` | dense | 1% | 5% | 8% | 0.00 |
+| `20261207-095311-d1cdcbc-retrieval-hybrid-R5-iltur-penal-hybrid` | hybrid | 1% | 2% | 3% | 0.00 |
+| `20261207-095331-d1cdcbc-retrieval-hybrid-R5-iltur-bns-penal-hybrid` | hybrid | 3% | 8% | 12% | 0.01 |
+| `20261207-095540-d1cdcbc-retrieval-scoped-R5-iltur-unfiltered-scoped` | scoped | 0% | 1% | 2% | 0.00 |
 | *most-cited sections, no retrieval* | – | 10% | 29% | 40% | 0.03 |
 
 **Synthetic demo corpus - retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
