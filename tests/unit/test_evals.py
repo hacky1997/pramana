@@ -319,8 +319,9 @@ def test_recall_eq_credits_an_equivalent_document_and_strict_recall_does_not():
     s = retrieval_scores(item, ranked)
     assert s["recall@10"] == 0.5 and s["recall_eq@10"] == 1.0
     assert s["recall_eq@1"] == 0.5
+    # an item without equivalents still gets recall_eq (= recall), so run averages cover every item
     plain = item.model_copy(update={"gold_passages": [GoldPassage(source="ipc/Section_302.txt", match="document")]})
-    assert "recall_eq@10" not in retrieval_scores(plain, ranked)
+    assert retrieval_scores(plain, ranked)["recall_eq@10"] == retrieval_scores(plain, ranked)["recall@10"] == 0.0
 
 
 def test_only_document_matches_carry_equivalents():

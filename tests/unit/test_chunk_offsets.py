@@ -86,7 +86,9 @@ def test_ingest_stores_offsets_verbatim_text_and_document_type(tmp_path, monkeyp
     for doc, meta in zip(got["documents"], got["metadatas"], strict=True):
         assert doc == CONTRACT[meta["start_char"] : meta["end_char"]]  # stored text is the source slice
         types[meta["source"]] = meta["doc_type"]
-    assert types == {"legalbench/cuad/acme.txt": "contract", "ipc/Section_420.txt": "penal_code", "notes/x.txt": "notes"}
+    assert types == {
+        "legalbench/cuad/acme.txt": "contract", "ipc/Section_420.txt": "penal_code", "notes/x.txt": "notes"
+    }  # fmt: skip
 
 
 def test_doc_type_uses_the_longest_matching_prefix():
