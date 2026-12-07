@@ -2,8 +2,8 @@
 Langfuse: traces of every question, graph node, LLM call and agent tool call.
 
 Off unless LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are all set and the
-``langfuse`` extra is installed (``uv sync --extra langfuse``); otherwise ``NullObserver``
-does nothing and the app runs as before. Meant for a self-hosted Langfuse (deploy/DEPLOY.md).
+``langfuse`` extra is installed (``uv sync --extra langfuse``). Langfuse Cloud or self-hosted
+(deploy/DEPLOY.md "Observability").
 
 One trace per question:
 
@@ -19,6 +19,8 @@ Prompt and answer text is NOT sent unless LANGFUSE_CAPTURE_IO=true: the observer
 passes it, and an export-stage mask deletes the input/output attributes from every span as a
 second guard. Legal documents and users' questions stay out of the trace store by default.
 
+obs/tracing.py installs this observer (with any others) and is what call sites use.
+
 This is the observability side only. The per-question budget that stops a run is enforced
 in-process (llm/usage.py); Langfuse sees spend after the fact.
 """
@@ -26,12 +28,12 @@ in-process (llm/usage.py); Langfuse sees spend after the fact.
 from __future__ import annotations
 
 import importlib.metadata
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from legal_rag.obs.logging import get_logger
+from legal_rag.obs.tracing import TraceInfo
 from legal_rag.settings import Settings
 
 if TYPE_CHECKING:
@@ -43,60 +45,6 @@ logger = get_logger(__name__)
 _TEXT_ATTRIBUTES = ("langfuse.observation.input", "langfuse.observation.output", "langfuse.trace.input",
                     "langfuse.trace.output")  # fmt: skip
 _TEXT_PREFIXES = ("gen_ai.prompt", "gen_ai.completion", "gen_ai.input", "gen_ai.output")
-
-
-@dataclass(frozen=True)
-class TraceInfo:
-    """Who and what a run is, for its trace. ``user_id`` is a principal hash, never a key."""
-
-    user_id: str | None = None
-    session_id: str | None = None
-    environment: str | None = None  # overrides LANGFUSE_ENVIRONMENT (evals use "eval")
-    tags: Sequence[str] = ()
-    metadata: Mapping[str, str] = field(default_factory=dict)
-
-
-# ── no-op observer (default) ─────────────────────────────────────────────────
-
-
-class _NullHandle:
-    def update(self, **metadata: Any) -> None:
-        return None
-
-    def finish(self, final: Mapping[str, Any]) -> None:
-        return None
-
-
-class _NullGeneration:
-    def end(self, call: Call) -> None:
-        return None
-
-
-_NULL_HANDLE = _NullHandle()
-_NULL_GENERATION = _NullGeneration()
-
-
-class NullObserver:
-    enabled = False
-    capture_io = False
-
-    @contextmanager
-    def query(self, name: str, info: TraceInfo | None = None) -> Iterator[Any]:
-        yield _NULL_HANDLE
-
-    @contextmanager
-    def node(self, name: str) -> Iterator[Any]:
-        yield _NULL_HANDLE
-
-    @contextmanager
-    def tool(self, name: str, args: Mapping[str, Any]) -> Iterator[Any]:
-        yield _NULL_HANDLE
-
-    def generation(self, call: Call) -> Any:
-        return _NULL_GENERATION
-
-    def flush(self) -> None:
-        return None
 
 
 # ── Langfuse observer ────────────────────────────────────────────────────────
@@ -155,6 +103,7 @@ class _Generation:
 
 
 class LangfuseObserver:
+    backend = "langfuse"
     enabled = True
 
     def __init__(self, client: Any, capture_io: bool) -> None:
@@ -165,10 +114,12 @@ class LangfuseObserver:
         self.capture_io = capture_io
 
     @contextmanager
-    def query(self, name: str, info: TraceInfo | None = None) -> Iterator[Any]:
+    def query(self, name: str, info: TraceInfo | None = None, question: str | None = None) -> Iterator[Any]:
         info = info or TraceInfo()
         with (
-            self._client.start_as_current_observation(name=name, as_type="chain") as span,
+            self._client.start_as_current_observation(
+                name=name, as_type="chain", input=question if self.capture_io else None
+            ) as span,
             self._propagate(
                 user_id=info.user_id, session_id=info.session_id, environment=info.environment,
                 tags=list(info.tags) or None, metadata={k: str(v)[:200] for k, v in info.metadata.items()} or None,
@@ -203,18 +154,6 @@ class LangfuseObserver:
 
 # ── setup ────────────────────────────────────────────────────────────────────
 
-_observer: NullObserver | LangfuseObserver = NullObserver()
-
-
-def observer() -> NullObserver | LangfuseObserver:
-    return _observer
-
-
-def set_observer(obs: NullObserver | LangfuseObserver | None) -> None:
-    """Install an observer (None = the no-op one). Used by setup and tests."""
-    global _observer
-    _observer = obs or NullObserver()
-
 
 def _drop_text(*, params: Any) -> Any:
     """Export-stage guard: delete every text-carrying attribute from every span."""
@@ -245,25 +184,17 @@ def build_client(config: Settings, **overrides: Any) -> Any:
     return Langfuse(**kwargs)
 
 
-def setup(config: Settings) -> bool:
-    """Turn Langfuse on if it is configured and installed. Returns True if it is on."""
+def make_observer(config: Settings) -> LangfuseObserver | None:
+    """A Langfuse observer if Langfuse is configured and installed (obs/tracing.py installs it)."""
     if not config.langfuse_enabled:
-        set_observer(None)
-        return False
+        return None
     try:
         client = build_client(config)
     except ImportError:
         logger.warning("LANGFUSE_* is set but the langfuse package is not installed: uv sync --extra langfuse")
-        set_observer(None)
-        return False
-    set_observer(LangfuseObserver(client, config.langfuse_capture_io))
+        return None
     logger.info(
         "Langfuse tracing on",
         extra={"langfuse_url": config.langfuse_base_url, "capture_io": config.langfuse_capture_io},
     )
-    return True
-
-
-def shutdown() -> None:
-    """Send what is buffered (at server shutdown, CLI exit, end of an eval run)."""
-    _observer.flush()
+    return LangfuseObserver(client, config.langfuse_capture_io)

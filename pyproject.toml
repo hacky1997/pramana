@@ -21,6 +21,9 @@ dependencies = [
     "rich>=13.7",
     "tqdm>=4.66",
     "langgraph>=1.0",
+    # LangSmith traces and eval experiments (obs/langsmith.py, evals/publish.py). Installed with
+    # LangGraph anyway; pinned here because this code calls it directly.
+    "langsmith>=0.16.3,<0.17",
     "groq>=0.11",
     "ddgs>=9.0",
     "beautifulsoup4>=4.12",

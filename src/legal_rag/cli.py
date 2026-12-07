@@ -82,12 +82,12 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
     from legal_rag.llm.prompts import load_prompt_templates
     from legal_rag.llm.providers import get_provider
     from legal_rag.memory.store import MemoryManager
-    from legal_rag.obs import langfuse
+    from legal_rag.obs import tracing
     from legal_rag.retrieval.store import open_index
 
     console = Console()
-    if langfuse.setup(settings):
-        console.print("[cyan]Langfuse tracing on[/cyan]")
+    if backends := tracing.setup(settings):
+        console.print(f"[cyan]Tracing on: {', '.join(backends)}[/cyan]")
     console.print("[cyan]Loading embedding model…[/cyan]")
     embedder, collection = open_index(settings)
     console.print(f"[green]✔ Index '{collection.name}' ({collection.count()} chunks)[/green]", markup=True)
@@ -109,12 +109,12 @@ def cmd_chat(args: argparse.Namespace, settings: Settings) -> None:
         enabled=settings.memory_enabled,
     )
 
-    trace = langfuse.TraceInfo(user_id=f"cli:{memory.profile_id}", session_id=memory.session_id, tags=("cli",),
-                               metadata={"index": collection.name})  # fmt: skip
+    trace = tracing.TraceInfo(user_id=f"cli:{memory.profile_id}", session_id=memory.session_id, tags=("cli",),
+                              metadata={"index": collection.name})  # fmt: skip
     try:
         _chat_loop(console, args, settings, agent_app, memory, trace)
     finally:
-        langfuse.shutdown()
+        tracing.shutdown()
 
 
 def _chat_loop(console: Any, args: argparse.Namespace, settings: Settings, agent_app: Any, memory: Any,

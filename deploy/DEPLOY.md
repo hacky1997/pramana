@@ -58,11 +58,12 @@ fly deploy --config deploy/fly.toml
 - [ ] behind a proxy: `FORWARDED_ALLOW_IPS` set to the proxy's address
 - [ ] scrape `/metrics`; alert on `rag_budget_stops_total`, `rag_errors_total`, p95 of `rag_request_seconds`,
       and on `rag_llm_tokens_total` / `rag_llm_calls_total{outcome="error"}` per provider (spend and outages)
-- [ ] tracing: a self-hosted Langfuse and `LANGFUSE_*` set (see "Observability"); `LANGFUSE_CAPTURE_IO` left off
+- [ ] tracing: `LANGFUSE_*` set (Langfuse Cloud or self-hosted; `LANGFUSE_CAPTURE_IO` left off) and `LANGSMITH_*` set
+      (`LANGSMITH_CAPTURE_IO` only where a recorded decision allows text to leave); see "Observability"
 - [ ] `ADMIN_API_KEYS` only where documents should be uploadable; keep admin keys apart from chat keys
 - [ ] `EMBEDDING_MODEL_REVISION` pinned; back up `VECTOR_DB_DIR` and `data/corpus/uploads` together
 
-## Observability (Langfuse)
+## Observability (Langfuse and LangSmith)
 
 Two layers, on purpose:
 
@@ -73,10 +74,18 @@ Two layers, on purpose:
   `rag_llm_tokens_total` (by provider, model and prompt/completion/reasoning), `rag_llm_tokens_estimated_total`
   and `rag_llm_attempts_total` (retries, by HTTP status). Each API response carries `usage`, including
   `by_model`, and `llm_provider` is the provider that actually answered.
-- **Traces, cost and per-user spend, in Langfuse.** Langfuse only sees spend after the fact; it can't stop a
+- **Traces, cost and per-user spend, in Langfuse and LangSmith.** They only see spend after the fact; they can't stop a
   run. That is why the budget stays in the app.
 
-**Run Langfuse** as its own stack, next to the app and not inside its compose file. Its server is web,
+Both tools receive the same observations through one interface (`obs/tracing.py`); each is on when its
+settings are, and either can be used alone. This deployment (AGENTS.md §9, 2026-12-07) uses **Langfuse Cloud**
+(free plan: 50k units a month, where traces, observations and scores each count; 30 days of history) without
+text, and **LangSmith** (free plan: 5k traces a month) with full text.
+
+**Langfuse Cloud.** Sign up in the region the data should live in (EU `https://cloud.langfuse.com`, US
+`https://us.cloud.langfuse.com`; a project cannot move between them), then connect the app as below.
+
+**Self-hosted Langfuse** instead: run it as its own stack, next to the app and not inside its compose file. Its server is web,
 worker, Postgres, ClickHouse, Redis and MinIO (Langfuse suggests about 4 cores and 16 GiB). Use the official
 compose file from the Langfuse self-hosting docs (https://langfuse.com/self-hosting), change its default
 secrets, and keep it off the public internet. Python SDK 5 (pinned here) needs Langfuse server v4. For a v3
@@ -111,6 +120,35 @@ model and its per-token prices under Settings → Models. Use the provider's cur
 
 `LANGFUSE_SAMPLE_RATE` (0–1) traces a share of questions on busy deployments. Metrics and budgets always
 cover all of them.
+
+
+### LangSmith
+
+**Connect the app:** in LangSmith, create an API key (Settings → API keys). Set `LANGSMITH_API_KEY` and
+`LANGSMITH_PROJECT` (the project is created at startup if new), and `LANGSMITH_ENDPOINT` for the EU region
+(`https://eu.api.smith.langchain.com`). Restart; the log says `LangSmith tracing on`.
+
+**What a trace holds.** One trace per question (`rag.query`) contains user and session metadata as in
+Langfuse; LangGraph's own runs for the graph and each node; an `llm` run per LLM call (model, provider,
+`usage_metadata` tokens, retries, outcome) and a `tool` run per agent tool call; feedback `verdict` and
+`budget_stopped`.
+
+**Text.** With `LANGSMITH_CAPTURE_IO=true`, runs carry the question, prompts, tool queries, node state
+(retrieved passages) and the answer. Without it, two guards hold: the observer passes no text, and the client's
+`hide_inputs`/`hide_outputs` keep only non-text fields of every run, LangGraph's included.
+
+**No stray tracing.** LangGraph traces to LangSmith by itself when `LANGSMITH_TRACING` or `LANGCHAIN_TRACING_V2`
+is `true`, with the SDK's defaults and none of the rules above. The app switches that off at startup and logs a
+warning if one is set: only `LANGSMITH_API_KEY` + `LANGSMITH_PROJECT` turn tracing on.
+
+### Eval runs in both tools
+
+`python -m evals.publish evals/results/<run>.json` copies a committed results file into a dataset (one item per
+question) and an experiment (one run per item, its metrics, the run's git sha and settings) in each configured
+tool; `--to langsmith` or `--to langfuse` picks one. Nothing is recomputed; the benchmark file must match the
+run's `dataset_sha256`. Scores are the decision metrics and headline ones (`evals/publish.py` `SCORES`); every
+metric is in the run's output. LangSmith keeps feedback scores to 4 decimals; the output has full precision.
+An experiment is published once (LangSmith refuses a second copy).
 
 ## Adding documents
 

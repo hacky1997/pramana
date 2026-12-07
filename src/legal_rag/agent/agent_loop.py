@@ -18,8 +18,8 @@ from legal_rag.agent.tools import ToolBox, tool_specs
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
 from legal_rag.llm.providers import LLMError, get_provider
-from legal_rag.obs.langfuse import observer
 from legal_rag.obs.logging import get_logger
+from legal_rag.obs.tracing import observer
 from legal_rag.settings import Settings
 
 logger = get_logger(__name__)

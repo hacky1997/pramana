@@ -52,7 +52,7 @@ class Call:
     kind: str  # complete | stream | tools
     task: str | None
     prompt_chars: int
-    messages: Sequence[Any] = ()  # what was sent (a reference; sent to a trace only with LANGFUSE_CAPTURE_IO)
+    messages: Sequence[Any] = ()  # what was sent (a reference; to a trace only with LANGFUSE_/LANGSMITH_CAPTURE_IO)
     text: list[str] = field(default_factory=list)  # what came back
     completion_chars: int = 0
     prompt_tokens: int | None = None  # from the provider; None = not reported
@@ -100,7 +100,7 @@ def llm_call(
 ) -> Iterator[Call]:  # fmt: skip
     """Account for one LLM call (see the module docstring). Use it around the whole request,
     including reading a stream: in a generator, closing the generator ends the call."""
-    from legal_rag.obs.langfuse import observer
+    from legal_rag.obs.tracing import observer
 
     call = Call(provider, model, kind, task, prompt_chars(messages, tools), messages)
     generation = observer().generation(call)

@@ -17,7 +17,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from legal_rag.agent.graph import create_agentic_rag_graph, run_query
 from legal_rag.agent.state import build_initial_state
 from legal_rag.llm.prompts import load_prompt_templates
-from legal_rag.obs import langfuse
+from legal_rag.obs import langfuse, tracing
 from tests.unit.fakes import EMB, make_settings
 from tests.unit.test_stream import api_client
 
@@ -37,14 +37,14 @@ def traced():
         lf = langfuse.build_client(cfg, span_exporter=exporter, tracer_provider=TracerProvider(), flush_at=1,
                                        **extra)  # fmt: skip
         lf.create_score = lambda **kw: scores.append(kw)  # scores go over HTTP, not OTel
-        langfuse.set_observer(langfuse.LangfuseObserver(lf, capture_io))
+        tracing.set_observer(langfuse.LangfuseObserver(lf, capture_io))
         return lf
 
     yield exporter, scores, make
-    langfuse.set_observer(None)
+    tracing.set_observer(None)
 
 
-def _run(config: Any, collection: Any, trace: langfuse.TraceInfo | None = None) -> dict[str, Any]:
+def _run(config: Any, collection: Any, trace: tracing.TraceInfo | None = None) -> dict[str, Any]:
     app = create_agentic_rag_graph(config, collection, EMB, load_prompt_templates())
     return run_query(app, build_initial_state(QUESTION), config, trace)
 
@@ -61,8 +61,8 @@ def _attrs(span: Any) -> dict[str, Any]:
 def test_one_trace_per_question_with_nodes_generations_tools_and_scores(traced, config, collection):
     exporter, scores, make = traced
     lf = make()
-    info = langfuse.TraceInfo(user_id="key:abc123", session_id="sess-1", tags=("api", "chat"),
-                              metadata={"request_id": "req-1", "index": "legal--bge--1234abcd"})  # fmt: skip
+    info = tracing.TraceInfo(user_id="key:abc123", session_id="sess-1", tags=("api", "chat"),
+                             metadata={"request_id": "req-1", "index": "legal--bge--1234abcd"})  # fmt: skip
     final = _run(config, collection, info)
     spans = _spans(exporter, lf)
 
@@ -163,10 +163,10 @@ def test_a_failed_llm_call_is_an_error_generation(traced):
     assert json.loads(a["langfuse.observation.metadata.outcome"]) == "error"
 
 
-def test_setup_is_off_without_configuration_and_warns_when_the_package_is_missing(monkeypatch, caplog):
+def test_off_without_configuration_and_warns_when_the_package_is_missing(monkeypatch, caplog):
     assert not make_settings().langfuse_enabled
     assert not make_settings(langfuse_base_url="http://x", langfuse_public_key="pk").langfuse_enabled  # no secret
-    assert langfuse.setup(make_settings()) is False and not langfuse.observer().enabled
+    assert langfuse.make_observer(make_settings()) is None
 
     cfg = make_settings(langfuse_base_url="http://127.0.0.1:9", langfuse_public_key=f"pk-{uuid.uuid4().hex}",
                         langfuse_secret_key="sk")  # fmt: skip
@@ -176,11 +176,9 @@ def test_setup_is_off_without_configuration_and_warns_when_the_package_is_missin
 
     monkeypatch.setattr(langfuse, "build_client", missing)
     with caplog.at_level(logging.WARNING):
-        assert langfuse.setup(cfg) is False
-    assert "not installed" in caplog.text and not langfuse.observer().enabled
+        assert langfuse.make_observer(cfg) is None
+    assert "not installed" in caplog.text
     monkeypatch.undo()
 
-    try:
-        assert langfuse.setup(cfg) is True and langfuse.observer().enabled
-    finally:
-        langfuse.set_observer(None)
+    obs = langfuse.make_observer(cfg)
+    assert obs is not None and obs.backend == "langfuse"

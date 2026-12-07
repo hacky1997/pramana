@@ -33,3 +33,74 @@ def test_json_logs_with_request_id_and_node_timings(tmp_path, config, collection
     done = next(ln for ln in lines if ln.get("event") == "query finished")
     assert done["path"] == "fast" and done["llm_calls"] >= 3 and done["request_id"] == "req-test-123"
     assert metrics.REQUESTS.labels("fast", "supported")._value.get() == before + 1
+
+
+# ── tracing: several backends at once (obs/tracing.py) ───────────────────────
+
+
+class _Recorder:
+    """A trace backend that records which observer calls reached it."""
+
+    def __init__(self, backend: str) -> None:
+        self.backend, self.enabled, self.calls = backend, True, []
+
+    def _ctx(self, kind: str, name: str):
+        from contextlib import contextmanager
+
+        rec = self
+
+        class _H:
+            def update(self, **m):
+                rec.calls.append((f"{kind}.update", name))
+
+            def finish(self, final):
+                rec.calls.append(("finish", final.get("verdict")))
+
+        @contextmanager
+        def cm():
+            rec.calls.append((kind, name))
+            yield _H()
+
+        return cm()
+
+    def query(self, name, info=None, question=None):
+        self.calls.append(("question", question))
+        return self._ctx("query", name)
+
+    def node(self, name):
+        return self._ctx("node", name)
+
+    def tool(self, name, args):
+        return self._ctx("tool", name)
+
+    def generation(self, call):
+        rec = self
+
+        class _G:
+            def end(self, c):
+                rec.calls.append(("generation", c.task or c.kind))
+
+        return _G()
+
+    def flush(self):
+        self.calls.append(("flush", None))
+
+
+def test_every_backend_receives_every_observation(config, collection):
+    from legal_rag.obs import tracing
+
+    a, b = _Recorder("langfuse"), _Recorder("langsmith")
+    fan = tracing.FanoutObserver([a, b])
+    assert fan.backend == "langfuse+langsmith"
+    tracing.set_observer(fan)
+    try:
+        app = create_agentic_rag_graph(config, collection, EMB, load_prompt_templates())
+        final = run_query(app, build_initial_state("Compare force majeure and frustration of purpose"), config)
+        tracing.shutdown()
+    finally:
+        tracing.set_observer(None)
+    assert a.calls == b.calls  # same observations, same order
+    kinds = {k for k, _ in a.calls}
+    assert {"question", "query", "node", "tool", "generation", "finish", "flush"} <= kinds
+    assert ("finish", final["verdict"]) in a.calls
+    assert sum(k == "generation" for k, _ in a.calls) == final["usage"]["llm_calls"]

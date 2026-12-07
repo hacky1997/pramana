@@ -305,6 +305,22 @@ class Settings(BaseSettings):
     langfuse_capture_io: bool = False
     langfuse_sample_rate: float = Field(1.0, ge=0.0, le=1.0)  # share of questions traced
     langfuse_environment: str = Field("default", pattern=r"^[a-z0-9_-]{1,40}$")  # Langfuse's own rule
+    # ── LangSmith (obs/langsmith.py; deploy/DEPLOY.md "Observability") ────
+    # Off unless the API key and a project are set. The SDK's own auto-tracing switches
+    # (LANGSMITH_TRACING, LANGCHAIN_TRACING_V2) are overridden at setup: only this app's observer,
+    # with the capture rule below, decides what reaches LangSmith.
+    langsmith_api_key: SecretStr = Field(
+        SecretStr(""), validation_alias=AliasChoices("LANGSMITH_API_KEY", "LANGCHAIN_API_KEY")
+    )
+    langsmith_endpoint: str = Field(
+        "https://api.smith.langchain.com", validation_alias=AliasChoices("LANGSMITH_ENDPOINT", "LANGCHAIN_ENDPOINT")
+    )
+    langsmith_project: str | None = Field(None, validation_alias=AliasChoices("LANGSMITH_PROJECT", "LANGCHAIN_PROJECT"))
+    # DECISION (AGENTS.md §9, 2026-12-07): this deployment sends full text to LangSmith
+    # (LANGSMITH_CAPTURE_IO=true in its .env). The default stays off, so a deployment that has not
+    # made that decision sends run structure, tokens, timings and scores only.
+    langsmith_capture_io: bool = False
+    langsmith_sample_rate: float = Field(1.0, ge=0.0, le=1.0)  # share of questions traced
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["json", "console"] = "json"
@@ -358,6 +374,10 @@ class Settings(BaseSettings):
     def langfuse_enabled(self) -> bool:
         return bool(self.langfuse_base_url and self.langfuse_public_key.get_secret_value()
                     and self.langfuse_secret_key.get_secret_value())  # fmt: skip
+
+    @property
+    def langsmith_enabled(self) -> bool:
+        return bool(self.langsmith_api_key.get_secret_value() and self.langsmith_project)
 
     @property
     def admin_key_list(self) -> list[str]:

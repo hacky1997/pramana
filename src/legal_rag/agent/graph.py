@@ -28,10 +28,9 @@ from legal_rag.agent.state import AgenticRAGState
 from legal_rag.agent.tools import ToolBox
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
-from legal_rag.obs.langfuse import TraceInfo, observer
 from legal_rag.obs.logging import get_logger
 from legal_rag.obs.metrics import observe_run
-from legal_rag.obs.tracing import instrument
+from legal_rag.obs.tracing import TraceInfo, instrument, observer
 from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.retrieval.retriever import Retriever, build_retriever
 from legal_rag.settings import Settings
@@ -130,7 +129,7 @@ def create_agentic_rag_graph(
 def run_query(app: Any, state: dict[str, Any], config: Settings, trace: TraceInfo | None = None) -> dict[str, Any]:
     """Run one query inside a fresh budget scope and trace; attach usage to the result."""
     t0 = time.perf_counter()
-    with usage.run_scope(config) as scope, observer().query("rag.query", trace) as run:
+    with usage.run_scope(config) as scope, observer().query("rag.query", trace, state.get("original_query")) as run:
         final: dict[str, Any] = dict(app.invoke(state, config={"recursion_limit": 100}))
         final["usage"] = scope.usage.as_dict()
         run.finish(final)
@@ -166,7 +165,7 @@ def stream_query(
     t0 = time.perf_counter()
     final: dict[str, Any] = dict(state)
     n_tools = 0
-    with usage.run_scope(config) as scope, observer().query("rag.query", trace) as run:
+    with usage.run_scope(config) as scope, observer().query("rag.query", trace, state.get("original_query")) as run:
         for mode, chunk in app.stream(state, config={"recursion_limit": 100}, stream_mode=["updates", "custom"]):
             if cancelled():
                 logger.info("client disconnected; stopping run")

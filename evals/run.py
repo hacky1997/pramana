@@ -496,11 +496,11 @@ def main() -> None:
             from legal_rag.retrieval.store import scan
 
             labels = {section_of(str(m.get("source", ""))) for _, _, m in scan(collection)}
-        from legal_rag.obs import langfuse
+        from legal_rag.obs import tracing
 
-        langfuse.setup(settings)
-        trace = langfuse.TraceInfo(user_id="eval", environment="eval", tags=("eval", args.label or "run"),
-                                   metadata={"dataset": str(args.dataset)})  # fmt: skip
+        tracing.setup(settings)
+        trace = tracing.TraceInfo(user_id="eval", environment="eval", tags=("eval", args.label or "run"),
+                                  metadata={"dataset": str(args.dataset)})  # fmt: skip
         kept: list[dict[str, Any]] = []
         todo = list(items)
         if args.resume:
@@ -511,7 +511,7 @@ def main() -> None:
             rows = run_full(todo, lambda q: run_query(graph, build_initial_state(q), settings, trace), args.sleep,
                             labels)  # fmt: skip
         finally:
-            langfuse.shutdown()
+            tracing.shutdown()
         order = {i.id: n for n, i in enumerate(items)}
         rows = sorted(kept + rows, key=lambda r: order[r["id"]])
         keys = [

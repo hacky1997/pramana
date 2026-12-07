@@ -18,8 +18,8 @@ from legal_rag.api.schemas import ChatRequest
 from legal_rag.llm.prompts import load_prompt_templates
 from legal_rag.llm.providers import get_provider
 from legal_rag.memory.store import MemoryManager
-from legal_rag.obs.langfuse import TraceInfo
 from legal_rag.obs.logging import get_logger
+from legal_rag.obs.tracing import TraceInfo
 from legal_rag.retrieval.store import open_index
 from legal_rag.settings import Settings, get_settings
 

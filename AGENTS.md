@@ -30,7 +30,7 @@ Instructions for any AI coding agent working in this repo. This is an AI system 
 | Model provider and exact model ID | Free tiers: Groq `qwen/qwen3.8-27b`, Cerebras `qwen-3.8-27b`, Gemini `gemini-3.5-flash-lite`; embedder `BAAI/bge-small-en-v1.5` | `src/legal_rag/settings.py`, `evals/profiles/llm-*.env`; each ID listed by its provider's models API, 2026-12-07 |
 | Hosting (our cloud, customer cloud, on-prem) | Reference deployment: one container or process on the maintainer's machine | `Dockerfile`, `docker-compose.yml`; Claude, delegated by the maintainer, 2026-12-07 |
 | Customer systems we integrate with | None | no integration code in `src/`; Claude, delegated by the maintainer, 2026-12-07 |
-| Data that must not leave customer boundary | Corpus is public licensed datasets: may go to hosted LLM APIs, never into git (licences); traces carry no prompt text | `settings.py` (`langfuse_capture_io=False`); Claude, delegated by the maintainer, 2026-12-07 |
+| Data that must not leave customer boundary | Corpus is public licensed datasets: may go to hosted LLM APIs and to LangSmith (traces, eval datasets), never into git (licences); Langfuse traces carry no prompt text | `settings.py` (`langfuse_capture_io=False`, `langsmith_capture_io`); maintainer, 2026-12-07 |
 | Actions that need human approval at runtime | Document upload and delete: admin key (`/admin`, 404 when no key is set). Web search: off unless turned on by a §9 decision | `src/legal_rag/api/admin.py:46`, `settings.py` (`web_search_enabled`) |
 | Install command | `uv sync --frozen` | `.github/workflows/ci.yml` |
 | Run command | `uv run legal-rag serve` | `Dockerfile` |
@@ -135,13 +135,16 @@ Settled by a human. Do not reopen or work around these; if one blocks the task, 
 | ≤ 2026-12-07 | Commit at each milestone, the message naming it; never push | Reviewable history; the maintainer publishes | maintainer |
 | ≤ 2026-12-07 | Free LLM tiers only; a paid API needs approval first | Cost | maintainer |
 | ≤ 2026-12-07 | Secrets (`.env`, `API_KEYS.txt`, `server.log`) are never printed or committed; dataset text is never committed | Security; dataset licences | maintainer |
-| ≤ 2026-12-07 | Observability: self-hosted Langfuse, no prompt text; budgets stay in the app | Legal text stays out of traces | maintainer |
+| ≤ 2026-12-07 | ~~Observability: self-hosted Langfuse, no prompt text~~ (superseded by the two 2026-12-07 rows below); budgets stay in the app | Legal text stays out of traces | maintainer |
 | 2026-12-07 | Statutes are typed by Act family (`penal_code`, `procedure_code`, `evidence_code`); offence questions are filtered by the caller | Case facts read like procedure: unfiltered, the procedure code outranks the offences (`docs/engagement/06-configuration.md`) | maintainer |
 | 2026-12-07 | IL-TUR restated in the BNS: one-to-one mappings only (CAPT Bhopal table); cases citing IPC labels {13, 161, 164, 200, 437, 438, 482} excluded | Those labels are CrPC sections mislabelled as IPC (`docs/engagement/01-discovery.md`) | maintainer |
 | 2026-12-07 | Report strict recall and recall crediting the IPC↔BNS equivalent; keep the old IPC results, with a note | The same provision exists in both codes | maintainer |
 | 2026-12-07 | Web search is off by default | §6: an agent reading untrusted documents must not send text out without approval | maintainer |
 | 2026-12-07 | Model IDs are pinned; `mistral-small-latest` → `mistral-small-2603` | §6; the alias pointed there on 2026-12-07 (Mistral models API) | Claude, delegated by the maintainer |
 | 2026-12-07 | The benchmark datasets' questions stand in for real users; a real-data change passes when `evals.compare` finds no primary or guard metric worse than the committed R5 runs | No customer traffic exists yet; reuses the decision rule already in use | Claude, delegated by the maintainer |
+| 2026-12-07 | Langfuse runs on Langfuse Cloud (free plan), not self-hosted; its traces still carry no prompt text | This machine is below Langfuse's self-hosting sizing (16 GiB RAM shared with the app, 12 GiB free disk; Langfuse asks 16 GiB and 100 GiB) | maintainer |
+| 2026-12-07 | LangSmith (free cloud plan) traces production questions and holds eval experiments, with full text: questions, prompts, retrieved passages, answers (`LANGSMITH_CAPTURE_IO=true`) | The maintainer wants LangSmith's full trace and experiment views; the default stays off for other deployments | maintainer |
+| 2026-12-07 | Only this app turns LangSmith tracing on; the SDK's `LANGSMITH_TRACING`/`LANGCHAIN_TRACING_V2` are overridden at startup | Those would trace every graph run with the SDK's defaults, past the capture rule (§6: code enforces) | Claude, delegated by the maintainer |
 
 ## 10. Temporary deviations
 
