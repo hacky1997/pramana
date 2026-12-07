@@ -18,12 +18,12 @@ Files: `*R0-lbrag-sample-{dense,hybrid}.json`, `*R0-iltur-{dense,hybrid}.json`.
 | LegalBench-RAG, macro over 4 sources | dense | hybrid (prototype default) |
 |---|---|---|
 | right document at rank 1 | 60.8% | 64.6% |
-| right document in top 8 | 68.3% [65.6, 71.2] | 76.0% [73.2, 78.6] |
-| char recall@8 | 30.3% [27.8, 32.9] | 27.7% [25.1, 30.3] |
+| right document in top 8 | 68.3% [65.4, 71.1] | 76.0% [73.2, 78.7] |
+| char recall@8 | 30.3% [27.8, 32.9] | 27.7% [25.1, 30.4] |
 | char recall@64 | 49.0% | 50.5% |
 | char precision@8 | 2.1% | 1.7% |
 
-Brackets: 95% bootstrap intervals over questions, sources weighted equally.
+Brackets: 95% bootstrap intervals over questions, sources weighted equally (`python -m evals.compare <file> --metric …`).
 
 By source (hybrid, recall@8): NDAs 22.4%, contracts 30.0%, **merger agreements 2.4%**, privacy
 policies 56.0%. Merger agreements average 341 k characters and are drafted from the same templates:

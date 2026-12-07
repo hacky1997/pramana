@@ -33,7 +33,7 @@ LegalBench-RAG questions outside both samples, 100 IL-TUR cases from the train s
 |---|---|---|
 | right document at rank 1 | 64.6% | **92.4%** |
 | right document in top 8 | 76.0% | **93.7%** |
-| char recall@8 | 27.7% | **50.7%** - gain +23.0 points, paired bootstrap 95% CI [+20.2, +26.0] |
+| char recall@8 | 27.7% | **50.7%** - gain +23.0 points, paired bootstrap 95% CI [+20.2, +25.8] (`python -m evals.compare`) |
 | char recall@64 | 50.5% | **90.2%** |
 | char precision@8 | 1.7% | 3.1% |
 | merger agreements, recall@64 | 11.0% | 75.6% |
