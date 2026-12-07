@@ -1,0 +1,57 @@
+acord-"as-is" clause
+acord-Audit Rights
+acord-Cap on liability equals 12 months payment
+acord-Change Of Control
+acord-Clause with multiple governing laws
+acord-England Governing Law
+acord-Fix fee liability cap
+acord-IP Ownership Assignment or Transfer
+acord-IP infringement exception to indirect damage waiver
+acord-IP infringement indemnity that covers trademark or copyright
+acord-Indemnification of first party claims
+acord-Indemnified party includes affiliates
+acord-Indemnity of broad-based claims
+acord-Joint IP Ownership
+acord-License clause covering affiliates of licensor and/or licensee
+acord-Liquidated Damages
+acord-Minimum Commitment
+acord-No-Solicit Of Employees not bound by time or longer than 12 months
+acord-No-Solicit of Customers
+acord-Renewal clause that requires notice to Renew
+acord-Revenue/Profit Sharing
+acord-Rofr/Rofo/Rofn
+acord-Third Party Beneficiary
+acord-Third Party claim indemnity limited to use of products in compliance with agreement
+acord-buyer-favorable waiver of indirect damages clauses
+acord-buyer-favorable warranty disclaimer clauses
+acord-confidentiality exceptions to liability cap
+acord-consequential damages waiver
+acord-customer's right for defective products
+acord-disclaimer of punitive damages
+acord-fraud and/or gross negligence indemnity
+acord-fraud, gross negligence or willful misconduct carveout to indirect damage waiver
+acord-indemnification carveout to cap on liability
+acord-indemnification clause that allows indemnifying party to control defenses
+acord-indemnification clauses that include defending claims
+acord-indemnification of broad-based third party claims
+acord-indemnification that covers violation of law
+acord-indemnity or indemnification clause
+acord-indirect damage waiver clauses that exclude third party IP infringement and fraud, gross negligence or willful misconduct
+acord-indirect damage waiver is subject to law
+acord-liability cap clauses that exclude third party IP infringement and fraud, gross negligence or willful misconduct
+acord-mutual indemnification provisions
+acord-mutual indirect damages waiver
+acord-mutual liability cap
+acord-non-reliance clause
+acord-personal or bodily injury exception to liability cap
+acord-precedents for insurance coverage influencing limitation of liability
+acord-seller-favorable cap on liability clauses
+acord-seller-favorable indemnification clauses
+acord-third party IP infringement exception to cap on liability
+acord-third party IP infringement exception to indirect damage waiver
+acord-two parties having different liability caps and/or carveouts
+acord-unilateral indemnification clause
+acord-unilateral indirect damages waiver
+acord-unilateral liability cap
+acord-warranty disclaimer clause that includes implied warranties
+acord-warranty disclaimer that does not specifically waive title and non-infringement warranties

@@ -31,5 +31,6 @@ logs/
 /evals/results/local/
 # the engagement knowledge base: built from the external datasets, never committed
 /data/kb/
+/data/clauses/
 # engagement run logs (build timings, server logs)
 /.engagement/

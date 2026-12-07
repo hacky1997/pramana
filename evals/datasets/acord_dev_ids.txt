@@ -1,0 +1,57 @@
+acord-"as is" clause with carveouts
+acord-Anti-Assignment clause that requires notice only for assignment to affiliates
+acord-Cap on liability without carveouts
+acord-Clause that requires notice to terminate auto-renew
+acord-Covenant Not To Sue
+acord-Exclusivity bound by time and territory
+acord-Governing Law excluding UCC or other similar regulatory frameworks
+acord-IP infringement exception to cap on liability
+acord-Insurance
+acord-Most Favored Nation Clause
+acord-New York Governing Law
+acord-Non-Disparagement
+acord-Non-compete bound by time and territory
+acord-Source Code Escrow
+acord-Termination for Convenience
+acord-a party's liability for fraud, negligence, personal injury or tort subject to a cap
+acord-buyer-favorable cap on liability clauses
+acord-buyer-favorable indemnification clauses
+acord-cap on liability
+acord-cap on liability for indirect damages
+acord-cap on liability subject to law
+acord-compliance with law carveout to cap on liability
+acord-confidentiality exceptions to indirect damage waiver
+acord-disclaimer of indirect damages
+acord-disclaimer of lost profits
+acord-disclaimer of strict liability
+acord-exclusive remedy for breach of product warranty
+acord-first party claim exception to waiver of indirect damages
+acord-first party indemnification of broad-based claims
+acord-first party indemnification of specified claims
+acord-fraud, gross negligence or willful misconduct exception to cap on liability via indemnification carveout
+acord-fraud, gross negligence or willful misconduct exception to waiver of indirect damages via indemnification carveout
+acord-fraud, negligence or willful misconduct carveout to liability cap
+acord-incidental damages disclaimer
+acord-indemnification carveout to indirect damage waiver
+acord-indemnification clauses that do not include hold harmless
+acord-indemnification clauses that include hold harmless
+acord-indemnification covers indirect claims
+acord-indemnification of third party claims
+acord-indemnification of third-party claims based on breach of agreement
+acord-indirect damages waiver applies to a party's liability for fraud, negligence or personal injury
+acord-liability cap carveouts
+acord-liability cap is based on purchase price
+acord-personal or bodily injury exception to cap on liability via indemnification carveout
+acord-personal or bodily injury exception to indirect damage waiver
+acord-personal or bodily injury exception to waiver of indirect damages via indemnification carveout
+acord-product replacement, repair or refund as exclusivity remedy
+acord-product warranty around manufacturing and shipping
+acord-product warranty of shelf life
+acord-seller-favorable waiver of indirect damages clauses
+acord-seller-favorable warranty disclaimer clauses
+acord-third party IP infringement exception to cap on liability via indemnification carveout
+acord-third party IP infringement indemnity
+acord-third party claim indemnity of fraud, negligence or willful misconduct
+acord-unqualified "as is" clause
+acord-waiver of implied warranty of title and non-infringement
+acord-warranty disclaimer clause that disclaims implied warranties of merchantability and fitness for a particular purpose

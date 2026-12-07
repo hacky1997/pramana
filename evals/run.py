@@ -23,10 +23,14 @@ from pathlib import Path
 from typing import Any
 
 from evals.metrics import (
+    GRADED_DEPTH,
+    GRADED_KS,
     KS,
     SPAN_KS,
+    STAR_LEVELS,
     Ranked,
     answer_point_coverage,
+    graded_scores,
     mean,
     mentioned_sections,
     multilabel_f1,
@@ -70,6 +74,10 @@ def ranked(chunks: Sequence[Any]) -> list[Ranked]:
         m = c.metadata or {}
         out.append(Ranked(str(m.get("source", "")), c.text, int(m.get("start_char", -1)), int(m.get("end_char", -1))))
     return out
+
+
+def is_graded(item: EvalItem) -> bool:
+    return any(p.grade is not None for p in item.gold_passages)
 
 
 def has_spans(item: EvalItem) -> bool:
@@ -187,6 +195,8 @@ def run_retrieval(items: Sequence[EvalItem], search: Callable[[str], list[Ranked
         scores = retrieval_scores(item, hits)
         if has_spans(item):
             scores.update(span_scores(item, hits))
+        if is_graded(item):
+            scores.update(graded_scores(item, hits))
         rows.append(
             {
                 "id": item.id,
@@ -406,7 +416,10 @@ def main() -> None:
 
     if args.mode == "retrieval":
         spans = any(has_spans(i) for i in items)
-        k = max(SPAN_KS) if spans else max(KS)
+        graded = any(is_graded(i) for i in items)
+        # Graded (ACORD): the official metrics rank judged documents only, ~1 in 5 retrieved ones, so the
+        # list must be deep enough to hold 10 of them; the paper ranks the top 100 documents.
+        k = GRADED_DEPTH if graded else max(SPAN_KS) if spans else max(KS)
         if args.retriever == "scoped":
             from legal_rag.retrieval.lexical import open_lexical
             from legal_rag.retrieval.retriever import Retriever
@@ -434,6 +447,8 @@ def main() -> None:
         keys = ["rr"] + [f"hit@{k}" for k in KS] + [f"recall@{k}" for k in KS]
         if spans:
             keys += [f"{m}@{k}" for m in ("char_recall", "char_precision", "doc_hit") for k in SPAN_KS]
+        if graded:
+            keys += [f"ndcg{v}@{k}" for v in ("", "_all") for k in GRADED_KS] + [f"p{s}star@5" for s in STAR_LEVELS]
     else:
         from legal_rag.agent.graph import create_agentic_rag_graph, run_query
         from legal_rag.agent.state import build_initial_state

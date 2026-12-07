@@ -4,6 +4,7 @@ Pure metric functions. No I/O, no models - unit-tested in tests/unit/test_evals.
 
 from __future__ import annotations
 
+import math
 import re
 import statistics
 from collections.abc import Sequence
@@ -14,6 +15,10 @@ from evals.schema import EvalItem, GoldPassage
 KS = (1, 3, 5, 10)
 # LegalBench-RAG reports at these depths.
 SPAN_KS = (1, 2, 4, 8, 16, 32, 64)
+# ACORD's official metrics: NDCG@5/@10 and the share of the top 5 rated at least 3, 4 or 5 stars.
+GRADED_KS = (5, 10)
+STAR_LEVELS = (3, 4, 5)
+GRADED_DEPTH = 200  # chunks retrieved for a graded item (>= 100 documents: the paper's depth)
 
 
 def norm(text: str) -> str:
@@ -201,3 +206,35 @@ def multilabel_f1(gold: Sequence[set[str]], pred: Sequence[set[str]]) -> dict[st
         "macro_f1": mean(per_label),
         "n_labels": float(len(labels)),
     }
+
+
+def graded_scores(item: EvalItem, ranked: Sequence[Ranked]) -> dict[str, float]:
+    """ACORD's metrics over the ranked *documents* (a document's later chunks do not count again).
+
+    Official (comparable with the paper): only judged documents are ranked - unjudged ones are
+    skipped, "their score is unknown" - and x-star precision@5 is normalised by min(5, the number of
+    documents rated at least x stars). NDCG follows trec_eval: linear gain (grade 0-4), discount
+    log2(rank + 1). ``ndcg_all@k`` is the strict variant: an unjudged document counts as irrelevant."""
+    grades = {p.source: p.grade or 0 for p in item.gold_passages}
+    judged = set(grades) | set(item.judged_irrelevant)
+    docs: list[str] = []
+    for c in ranked:
+        if c.source not in docs:
+            docs.append(c.source)
+    ideal = sorted(grades.values(), reverse=True)
+
+    def ndcg(ranking: list[str], k: int) -> float:
+        dcg = sum(grades.get(d, 0) / math.log2(i + 2) for i, d in enumerate(ranking[:k]))
+        idcg = sum(g / math.log2(i + 2) for i, g in enumerate(ideal[:k]))
+        return dcg / idcg if idcg else 0.0
+
+    on_judged = [d for d in docs if d in judged]
+    out: dict[str, float] = {}
+    for k in GRADED_KS:
+        out[f"ndcg@{k}"] = ndcg(on_judged, k)
+        out[f"ndcg_all@{k}"] = ndcg(docs, k)
+    for stars in STAR_LEVELS:
+        viable = sum(1 for g in grades.values() if g + 1 >= stars)
+        hits = sum(1 for d in on_judged[:5] if grades.get(d, 0) + 1 >= stars)
+        out[f"p{stars}star@5"] = hits / min(5, viable) if viable else 0.0
+    return out

@@ -23,7 +23,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-Kind = Literal["lookup", "factual", "multi_hop", "comparison", "off_topic", "statute_id", "span_retrieval"]
+Kind = Literal[
+    "lookup", "factual", "multi_hop", "comparison", "off_topic", "statute_id", "span_retrieval", "clause_retrieval"
+]
 
 _PROVENANCE_RE = re.compile(r"^(derived:[a-z0-9_.:@-]+|human:[A-Za-z0-9_.-]+)$")
 
@@ -35,6 +37,8 @@ class GoldPassage(BaseModel):
     # "span": relevance is character overlap with these [start, end) spans of the source text.
     match: Literal["quote", "document", "span"] = "quote"
     spans: list[tuple[int, int]] = Field(default_factory=list)
+    # Graded relevance (0-4, e.g. ACORD's lawyer ratings 1-5 stars minus one), for document matches.
+    grade: int | None = Field(None, ge=0, le=4)
 
     @field_validator("quotes")
     @classmethod
@@ -57,6 +61,8 @@ class GoldPassage(BaseModel):
                 raise ValueError(f"spans must be [start, end) with 0 <= start < end: {self.spans}")
         elif self.spans:
             raise ValueError("only span-matched passages carry spans")
+        if self.grade is not None and self.match != "document":
+            raise ValueError("only document-matched passages carry a grade")
         return self
 
 
@@ -74,6 +80,9 @@ class EvalItem(BaseModel):
     annotation_provenance: str
     # Reporting group (e.g. "legalbench/cuad"): results are broken down, and macro-averaged, by it.
     group: str | None = None
+    # Graded benchmarks (ACORD): documents rated and found irrelevant. With the graded gold passages
+    # they are the judged set - the official metrics rank judged documents only.
+    judged_irrelevant: list[str] = Field(default_factory=list)
 
     @field_validator("annotation_provenance")
     @classmethod
