@@ -65,7 +65,7 @@ Agent and LLM settings follow the same rule on a dev sample end to end (next sec
 ## Retrieval experiments (dev)
 
 Reference: the current configuration (`evals/profiles/sweep/base.env`), run twice - identical on all
-250 dev questions (retrieval is deterministic at these depths). `python -m evals.decide` applies the
+250 dev questions (retrieval is deterministic at these depths). `python -m evals.compare --decide evals/results/dev` applies the
 rule above; no tested value was adopted:
 
 | Value | LegalBench-RAG char recall@8 | doc hit@1 | char recall@64 | IL-TUR recall@10 | Decision |
