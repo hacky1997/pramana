@@ -111,23 +111,22 @@ def retrieve(
     if total == 0 or top_k <= 0:
         return []
 
-    query_embedding = embedder.embed_query(query)
-    results = collection.query(
-        query_embeddings=[query_embedding.tolist()],
-        n_results=min(top_k, total),
-        include=["documents", "metadatas", "distances"],
-        where=where,
-    )
+    return query_vector(collection, embedder.embed_query(query), min(top_k, total), where)
 
-    chunks: list[RetrievedChunk] = []
-    for idx, (cid, doc, meta, dist) in enumerate(
-        zip(results["ids"][0], results["documents"][0], results["metadatas"][0], results["distances"][0], strict=True)
+
+def query_vector(collection: Any, vector: np.ndarray, n: int, where: dict[str, Any] | None) -> list[RetrievedChunk]:
+    """The ``n`` chunks nearest ``vector``, ranked; ``score`` == semantic similarity."""
+    res = collection.query(
+        query_embeddings=[vector.tolist()], n_results=n, where=where, include=["documents", "metadatas", "distances"]
+    )
+    out = []
+    for i, (cid, doc, meta, dist) in enumerate(
+        zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0], strict=True), start=1
     ):
         sim = 1.0 - float(dist)
-        chunks.append(
-            RetrievedChunk(id=cid, text=doc, score=sim, metadata=dict(meta or {}), rank=idx + 1, similarity=sim)
-        )
-    return chunks
+        out.append(RetrievedChunk(id=cid, text=doc or "", score=sim, metadata=dict(meta or {}), rank=i,
+                                  similarity=sim))  # fmt: skip
+    return out
 
 
 def rerank_bm25(
@@ -159,28 +158,26 @@ def rerank_bm25(
     return out[:top_k]
 
 
-def reciprocal_rank_fusion(ranked_lists: list[list[RetrievedChunk]], k: int = 60) -> list[RetrievedChunk]:
-    """Reciprocal Rank Fusion. Kept for the experiments; scores are on the RRF scale.
-    ``k=60`` is the constant from the original paper (Cormack et al., 2009), not a tuned knob."""
+def reciprocal_rank_fusion(lists: Sequence[Sequence[RetrievedChunk]], k: int = 60) -> list[RetrievedChunk]:
+    """Reciprocal rank fusion (Cormack et al., 2009): score = sum of 1 / (k + rank); ``k=60`` is the
+    paper's constant. A chunk found by several lists keeps its best-similarity copy; ranks are final."""
     scores: dict[str, float] = {}
-    chunk_map: dict[str, RetrievedChunk] = {}
-    for ranked in ranked_lists:
-        for rank, chunk in enumerate(ranked):
-            scores[chunk.id] = scores.get(chunk.id, 0.0) + 1.0 / (k + rank + 1)
-            chunk_map.setdefault(chunk.id, chunk)
-    fused = [
+    best: dict[str, RetrievedChunk] = {}
+    for ranked in lists:
+        for rank, c in enumerate(ranked, start=1):
+            scores[c.id] = scores.get(c.id, 0.0) + 1.0 / (k + rank)
+            if c.id not in best or (c.similarity or 0.0) > (best[c.id].similarity or 0.0):
+                best[c.id] = c
+    out = [
         RetrievedChunk(
-            id=cid,
-            text=chunk_map[cid].text,
-            score=s,
-            metadata=chunk_map[cid].metadata,
-            rank=chunk_map[cid].rank,
-            similarity=chunk_map[cid].similarity,
+            id=cid, text=best[cid].text, score=s, metadata=best[cid].metadata, similarity=best[cid].similarity
         )
         for cid, s in scores.items()
     ]
-    fused.sort(key=lambda x: x.score, reverse=True)
-    return fused
+    out.sort(key=lambda c: c.score, reverse=True)
+    for i, c in enumerate(out, start=1):
+        c.rank = i
+    return out
 
 
 def hybrid_retrieve(

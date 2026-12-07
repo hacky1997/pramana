@@ -9,8 +9,8 @@ import pytest
 
 from legal_rag.retrieval import retriever as mod
 from legal_rag.retrieval.lexical import LexicalIndex, fts_query, open_lexical, title_of
-from legal_rag.retrieval.retriever import Explain, Retriever, rrf
-from legal_rag.retrieval.search import RetrievedChunk
+from legal_rag.retrieval.retriever import Explain, Retriever
+from legal_rag.retrieval.search import RetrievedChunk, reciprocal_rank_fusion
 from tests.unit.fakes import EMB, make_settings
 
 # Two near-identical NDAs (as in a real contract corpus) and two statutes.
@@ -145,7 +145,7 @@ def test_route_picks_the_closest_type_centroid():
 def test_rrf_rewards_agreement_between_lists():
     a = [RetrievedChunk(id=x, text=x, score=0.0, metadata={}) for x in ("p", "q", "r")]
     b = [RetrievedChunk(id=x, text=x, score=0.0, metadata={}) for x in ("r", "q", "s")]
-    fused = rrf([a, b], k=60)
+    fused = reciprocal_rank_fusion([a, b], k=60)
     # r: 1/61 + 1/63, q: 2/62 (just below), p: 1/61, s: 1/63 - found by both lists beats ranked first once.
     assert [c.id for c in fused] == ["r", "q", "p", "s"] and fused[0].rank == 1
 

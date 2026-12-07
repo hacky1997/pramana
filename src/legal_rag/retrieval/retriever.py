@@ -30,7 +30,7 @@ import numpy as np
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.retrieval.lexical import LexicalHit, LexicalIndex
-from legal_rag.retrieval.search import RetrievedChunk, hybrid_retrieve
+from legal_rag.retrieval.search import RetrievedChunk, hybrid_retrieve, query_vector, reciprocal_rank_fusion
 from legal_rag.settings import Settings
 
 logger = get_logger(__name__)
@@ -56,27 +56,6 @@ def _cross_encoder(name: str, device: str) -> Any:
             logger.info("Loading reranker %s on %s", name, device)
             _CE[name] = CrossEncoder(name, device=device, max_length=512)
         return _CE[name]
-
-
-def rrf(lists: Sequence[Sequence[RetrievedChunk]], k: int) -> list[RetrievedChunk]:
-    """Reciprocal rank fusion (Cormack et al., 2009): score = sum of 1 / (k + rank)."""
-    scores: dict[str, float] = {}
-    best: dict[str, RetrievedChunk] = {}
-    for ranked in lists:
-        for rank, c in enumerate(ranked, start=1):
-            scores[c.id] = scores.get(c.id, 0.0) + 1.0 / (k + rank)
-            if c.id not in best or (c.similarity or 0.0) > (best[c.id].similarity or 0.0):
-                best[c.id] = c
-    out = [
-        RetrievedChunk(
-            id=cid, text=best[cid].text, score=s, metadata=best[cid].metadata, similarity=best[cid].similarity
-        )
-        for cid, s in scores.items()
-    ]
-    out.sort(key=lambda c: c.score, reverse=True)
-    for i, c in enumerate(out, start=1):
-        c.rank = i
-    return out
 
 
 def build_retriever(config: Settings, collection: Any, embedder: Embedder, *, persistent: bool) -> Retriever:
@@ -149,7 +128,7 @@ class Retriever:
             lists["dense_scoped"] = self._dense(q, n, sources=scope)
             lists["lexical_scoped"] = self._lexical(query, n, sources=scope)
         explain.lists = {k: len(v) for k, v in lists.items()}
-        fused = rrf([v for v in lists.values() if v], cfg.fusion_k)
+        fused = reciprocal_rank_fusion([v for v in lists.values() if v], cfg.fusion_k)
         if cfg.rerank_model:
             fused = self._rerank(query, fused[: max(cfg.rerank_candidates, top_k)])
         return fused[:top_k]
@@ -217,18 +196,7 @@ class Retriever:
     def _dense(
         self, q: np.ndarray, n: int, *, doc_types: Sequence[str] | None = None, sources: Sequence[str] | None = None
     ) -> list[RetrievedChunk]:
-        where = self._where(doc_types, sources)
-        res = self.collection.query(
-            query_embeddings=[q.tolist()], n_results=n, where=where, include=["documents", "metadatas", "distances"]
-        )
-        out = []
-        for i, (cid, doc, meta, dist) in enumerate(
-            zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0], strict=True), start=1
-        ):
-            sim = 1.0 - float(dist)
-            out.append(RetrievedChunk(id=cid, text=doc or "", score=sim, metadata=dict(meta or {}), rank=i,
-                                      similarity=sim))  # fmt: skip
-        return out
+        return query_vector(self.collection, q, n, self._where(doc_types, sources))
 
     def _lexical(
         self, query: str, n: int, *, doc_types: Sequence[str] | None = None, sources: Sequence[str] | None = None
