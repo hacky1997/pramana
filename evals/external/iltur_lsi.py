@@ -59,8 +59,11 @@ def build(n: int) -> list[EvalItem]:
     for sid, sentences in zip(statutes.column("id").to_pylist(), statutes.column("text").to_pylist(), strict=True):
         title, *body = sentences
         # DECISION: the heading names the section ("Section 302 of the Indian Penal Code"), as a
-        # real statute book does; the IL-TUR text alone carries only the section's title.
-        text = f"{sid} of the Indian Penal Code - {title}\n\n" + "\n".join(body)
+        # real statute book does; the IL-TUR text alone carries only the section's title. It also
+        # says the Code is repealed: the knowledge base holds the law now in force next to it
+        # (evals.external.new_criminal_laws), and the IPC still governs offences before 1 July 2024.
+        text = (f"{sid} of the Indian Penal Code (repealed by the Bharatiya Nyaya Sanhita, 2023, from 1 July 2024)"
+                f" - {title}\n\n" + "\n".join(body))  # fmt: skip
         (CORPUS / statute_file(sid)).parent.mkdir(parents=True, exist_ok=True)
         (CORPUS / statute_file(sid)).write_text(text + "\n", encoding="utf-8")
 

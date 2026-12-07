@@ -46,6 +46,49 @@ vs. 946 in the paper).
 - **IL-TUR gold** is the set of IPC sections the court itself cited in each judgment.
   Provenance: `human:iltur-lsi-court-citations` (existing).
 
+### The law in force (added 2026-12-07)
+
+The IPC, CrPC and Evidence Act were replaced on 1 July 2024. The knowledge base now holds the new
+Acts, one document per section (`evals/external/new_criminal_laws.py`; files checked by sha256):
+
+| Act | Source | Sections |
+|---|---|---|
+| Bharatiya Nyaya Sanhita (BNS), Act 45 of 2023 | India Code, consolidated "as on the 6th October, 2025" | 358 |
+| Bharatiya Nagarik Suraksha Sanhita (BNSS), Act 46 of 2023 | Gazette of India Extraordinary, 25 Dec 2023 (CG-DL-E-25122023-250884) | 531 |
+| Bharatiya Sakshya Adhiniyam (BSA), Act 47 of 2023 | Gazette of India Extraordinary, 25 Dec 2023 (CG-DL-E-25122023-250882) | 170 |
+
+Every section title was checked against an independent copy (India Code's arrangement of
+sections; the NCRB reference copies of the BNSS and BSA): all 1,059 match. Schedules are not
+included. The IPC sections stay (they govern offences before 1 July 2024, BNS s. 358(2)); their
+headings now say they are repealed.
+
+**IL-TUR restated in the BNS** (`iltur_lsi_bns_{test,dev}`): the same case facts, with the
+court-cited IPC sections carried to the BNS by the IPC→BNS correspondence table of the Central
+Academy for Police Training, Bhopal (BPR&D) - written by a person, applied deterministically
+(provenance `derived:iltur-lsi-court-citations-via-capt-bhopal-ipc-bns-table`). A case is kept only
+if every label maps to exactly one BNS section. 20 sampled mappings were checked by hand against the
+table: all correct.
+
+| Split | Cases | Kept | Dropped: CrPC label (below) | Dropped: not one-to-one |
+|---|---|---|---|---|
+| test | 300 | 223 | 29 | 48 (IPC 376: 22, 498A: 19, 143: 8 - a case can cite several) |
+| dev | 100 | 71 | 15 | 14 |
+
+The one-to-one rule drops most rape (IPC 376 → BNS 64 and 65) and dowry-cruelty (498A → 85 and 86)
+cases, so those offences are under-represented in the restated set. IPC 143 has no row in the
+table (it lists 142 against BNS 189(2)).
+
+**A flaw in IL-TUR's labels.** IL-TUR masks the Act in its case text ("under <SECTION> of the
+<ACT>") and labels every citation as an IPC section, but some are Code of Criminal Procedure
+sections. In the 400 sampled cases: of 14 labelled IPC 438 (mischief by fire), 13 are
+anticipatory-bail applications (CrPC 438) and none mentions fire; 482 - 7 of 10 are quashing
+petitions (CrPC 482); 437 - 5 of 6 bail; 200 - 3 of 3 complaints; IPC 161 and 164 were repealed in
+1988 (the cases are about statements, CrPC 161/164); IPC 13 in 1950. The restated set drops every
+case citing one of these seven labels; mixed ones (397, 320, 193, 389) are kept. In the existing IPC
+results the same cases (26 of the 300 test cases) score retrieval against the wrong text: the
+before/after comparisons are unaffected (both systems face the same labels), but absolute IL-TUR
+recall is understated.
+
 ## What the questions demand of the system
 
 - **Document targeting.** Every LegalBench-RAG question names one document among hundreds of
