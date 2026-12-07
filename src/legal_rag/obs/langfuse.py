@@ -8,9 +8,9 @@ Off unless LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are al
 One trace per question:
 
     rag.query (chain)        user_id = API-key hash, session_id, metadata (index, ...)
-      node.<name> (span)     one per graph node
+      node.<name> (span)     one per graph node, typed: guardrail, agent, retriever, evaluator or span
         <task> (generation)  one per LLM call: model, usage_details, provider, attempts
-        <tool> (tool)        one per agent tool call: result count, never the text
+        <tool> (retriever)   one per agent tool call (retriever for look-ups, else tool): result count, no text
     scores: verdict (categorical), budget_stopped (boolean)
 
 Cost is computed by Langfuse from its model price table (prices are not kept in code).
@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from legal_rag.obs.logging import get_logger
-from legal_rag.obs.tracing import TraceInfo
+from legal_rag.obs.tracing import StepKind, TraceInfo
 from legal_rag.settings import Settings
 
 if TYPE_CHECKING:
@@ -128,15 +128,15 @@ class LangfuseObserver:
             yield _QueryHandle(span, self.capture_io)
 
     @contextmanager
-    def node(self, name: str) -> Iterator[Any]:
-        with self._client.start_as_current_observation(name=f"node.{name}", as_type="span") as span:
+    def node(self, name: str, kind: StepKind = "span") -> Iterator[Any]:
+        with self._client.start_as_current_observation(name=f"node.{name}", as_type=kind) as span:
             yield _SpanHandle(span)
 
     @contextmanager
-    def tool(self, name: str, args: Mapping[str, Any]) -> Iterator[Any]:
+    def tool(self, name: str, args: Mapping[str, Any], kind: StepKind = "tool") -> Iterator[Any]:
         # Tool arguments hold the agent's search queries (text from the user's question).
         meta = {"args": dict(args)} if self.capture_io else {"arg_names": sorted(args)}
-        with self._client.start_as_current_observation(name=name, as_type="tool", metadata=meta) as span:
+        with self._client.start_as_current_observation(name=name, as_type=kind, metadata=meta) as span:
             yield _SpanHandle(span)
 
     def generation(self, call: Call) -> Any:

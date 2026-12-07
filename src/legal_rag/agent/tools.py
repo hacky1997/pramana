@@ -26,6 +26,8 @@ logger = get_logger(__name__)
 _TEXT_PER_CHUNK = 900
 
 PROVISION_KINDS = ("section", "article", "rule", "regulation", "clause", "order")
+# Tools that only look something up and change nothing (traced as retrievers).
+LOOKUP_TOOLS = frozenset({"search_corpus", "lookup_provision", "read_chunk", "web_search"})
 
 
 def tool_specs(config: Settings) -> list[dict[str, Any]]:

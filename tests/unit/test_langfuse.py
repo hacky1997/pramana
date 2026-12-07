@@ -74,8 +74,16 @@ def test_one_trace_per_question_with_nodes_generations_tools_and_scores(traced, 
     for s in spans:
         by_type.setdefault(_attrs(s).get("langfuse.observation.type"), []).append(s)
 
-    nodes = {s.name for s in by_type["span"]}
-    assert {"node.guard", "node.route", "node.agent", "node.tools", "node.answer", "node.finalize"} <= nodes
+    node_types = {s.name: t for t, group in by_type.items() for s in group if s.name.startswith("node.")}
+    assert {
+        "node.guard": "guardrail",
+        "node.agent": "agent",
+        "node.verify": "evaluator",
+        "node.route": "span",
+        "node.tools": "span",
+        "node.answer": "span",
+        "node.finalize": "span",
+    }.items() <= node_types.items()
     gens = by_type["generation"]
     assert len(gens) == final["usage"]["llm_calls"]  # every LLM call is a generation
     for g in gens:
@@ -88,7 +96,7 @@ def test_one_trace_per_question_with_nodes_generations_tools_and_scores(traced, 
         sum(json.loads(_attrs(g)["langfuse.observation.usage_details"])["input"] for g in gens)
         == final["usage"]["prompt_tokens"]
     )
-    tools = by_type["tool"]
+    tools = by_type["retriever"]  # look-ups are retrievers (agent/tools.py LOOKUP_TOOLS)
     assert [t.name for t in tools][:1] == ["search_corpus"]
     assert json.loads(_attrs(tools[0])["langfuse.observation.metadata.arg_names"]) == ["k", "query"]
 

@@ -67,11 +67,11 @@ class _Recorder:
         self.calls.append(("question", question))
         return self._ctx("query", name)
 
-    def node(self, name):
-        return self._ctx("node", name)
+    def node(self, name, kind="span"):
+        return self._ctx("node", f"{name}:{kind}")
 
-    def tool(self, name, args):
-        return self._ctx("tool", name)
+    def tool(self, name, args, kind="tool"):
+        return self._ctx("tool", f"{name}:{kind}")
 
     def generation(self, call):
         rec = self
@@ -103,4 +103,5 @@ def test_every_backend_receives_every_observation(config, collection):
     kinds = {k for k, _ in a.calls}
     assert {"question", "query", "node", "tool", "generation", "finish", "flush"} <= kinds
     assert ("finish", final["verdict"]) in a.calls
+    assert ("node", "guard:guardrail") in a.calls and ("tool", "search_corpus:retriever") in a.calls
     assert sum(k == "generation" for k, _ in a.calls) == final["usage"]["llm_calls"]

@@ -30,12 +30,21 @@ from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
 from legal_rag.obs.logging import get_logger
 from legal_rag.obs.metrics import observe_run
-from legal_rag.obs.tracing import TraceInfo, instrument, observer
+from legal_rag.obs.tracing import StepKind, TraceInfo, instrument, observer
 from legal_rag.retrieval.embeddings import Embedder
 from legal_rag.retrieval.retriever import Retriever, build_retriever
 from legal_rag.settings import Settings
 
 logger = get_logger(__name__)
+
+# The kind of step each node is, for traces (obs/tracing.py StepKind); other nodes are "span".
+NODE_KINDS: dict[str, StepKind] = {
+    "guard": "guardrail",  # refuses off-domain and unsafe questions
+    "agent": "agent",  # decides the next tool call
+    "fast_retrieve": "retriever",
+    "grade": "evaluator",  # judges whether the retrieved passages answer the question
+    "verify": "evaluator",  # judges whether the answer is supported by its evidence
+}
 
 
 def make_routes(config: Settings) -> dict[str, Any]:
@@ -103,7 +112,7 @@ def create_agentic_rag_graph(
 
     g = StateGraph(AgenticRAGState)
     for name, fn in nodes.items():
-        g.add_node(name, cast(Any, instrument(name, fn)))
+        g.add_node(name, cast(Any, instrument(name, fn, NODE_KINDS.get(name, "span"))))
 
     g.add_edge(START, "contextualize")
     g.add_edge("contextualize", "guard")

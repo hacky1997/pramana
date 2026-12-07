@@ -8,7 +8,8 @@ With none configured, ``NullObserver`` does nothing and the app runs as before.
 
 An observer has: ``query(name, info, question)`` (one per question; the question is sent only
 where that backend captures text; its handle gets ``finish(final)``),
-``node(name)``, ``tool(name, args)`` (context managers whose handles take ``update(**metadata)``),
+``node(name, kind)``, ``tool(name, args, kind)`` (context managers whose handles take
+``update(**metadata)``; ``kind`` is the step's most specific type, below),
 ``generation(call)`` (ended with ``.end(call)``) and ``flush()``.
 
 Also here: per-node instrumentation - a timing log line, a Prometheus histogram, and a node
@@ -21,7 +22,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from legal_rag.llm import usage
 from legal_rag.obs.logging import get_logger
@@ -32,6 +33,12 @@ if TYPE_CHECKING:
     from legal_rag.settings import Settings
 
 logger = get_logger("legal_rag.trace")
+
+
+# What kind of step an observation is, most specific first (Langfuse observation types):
+# guardrail (input checks), agent (decides the flow, calls tools), retriever (looks something up,
+# changes nothing), evaluator (judges an output), tool (any other action), span (anything else).
+StepKind = Literal["span", "agent", "tool", "chain", "retriever", "evaluator", "guardrail"]
 
 
 @dataclass(frozen=True)
@@ -74,11 +81,11 @@ class NullObserver:
         yield _NULL_HANDLE
 
     @contextmanager
-    def node(self, name: str) -> Iterator[Any]:
+    def node(self, name: str, kind: StepKind = "span") -> Iterator[Any]:
         yield _NULL_HANDLE
 
     @contextmanager
-    def tool(self, name: str, args: Mapping[str, Any]) -> Iterator[Any]:
+    def tool(self, name: str, args: Mapping[str, Any], kind: StepKind = "tool") -> Iterator[Any]:
         yield _NULL_HANDLE
 
     def generation(self, call: Call) -> Any:
@@ -130,11 +137,11 @@ class FanoutObserver:
     def query(self, name: str, info: TraceInfo | None = None, question: str | None = None) -> Any:
         return self._each("query", name, info, question)
 
-    def node(self, name: str) -> Any:
-        return self._each("node", name)
+    def node(self, name: str, kind: StepKind = "span") -> Any:
+        return self._each("node", name, kind)
 
-    def tool(self, name: str, args: Mapping[str, Any]) -> Any:
-        return self._each("tool", name, args)
+    def tool(self, name: str, args: Mapping[str, Any], kind: StepKind = "tool") -> Any:
+        return self._each("tool", name, args, kind)
 
     def generation(self, call: Call) -> Any:
         return _Generations([o.generation(call) for o in self.observers])
@@ -177,13 +184,13 @@ def shutdown() -> None:
 
 
 @contextmanager
-def _timed(node: str) -> Iterator[dict[str, Any]]:
+def _timed(node: str, kind: StepKind) -> Iterator[dict[str, Any]]:
     scope = usage.current()
     calls0 = scope.usage.calls if scope else 0
     tok0 = scope.usage.total_tokens if scope else 0
     t0 = time.perf_counter()
     info: dict[str, Any] = {}
-    with observer().node(node) as handle:
+    with observer().node(node, kind) as handle:
         yield info
         handle.update(**info)
     dt = time.perf_counter() - t0
@@ -200,11 +207,13 @@ def _timed(node: str) -> Iterator[dict[str, Any]]:
     )
 
 
-def instrument(node: str, fn: Callable[[Any], dict[str, Any]]) -> Callable[[Any], dict[str, Any]]:
+def instrument(
+    node: str, fn: Callable[[Any], dict[str, Any]], kind: StepKind = "span"
+) -> Callable[[Any], dict[str, Any]]:
     """Wrap a graph node so every execution is timed, logged and (optionally) traced."""
 
     def wrapped(state: Any) -> dict[str, Any]:
-        with _timed(node) as info:
+        with _timed(node, kind) as info:
             out = fn(state)
             if "path" in out:
                 info["path"] = out["path"]

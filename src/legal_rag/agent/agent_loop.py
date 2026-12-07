@@ -14,7 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from legal_rag.agent.state import AgenticRAGState
-from legal_rag.agent.tools import ToolBox, tool_specs
+from legal_rag.agent.tools import LOOKUP_TOOLS, ToolBox, tool_specs
 from legal_rag.llm import usage
 from legal_rag.llm.prompts import Templates
 from legal_rag.llm.providers import LLMError, get_provider
@@ -132,7 +132,7 @@ def make_agent_nodes(config: Settings, toolbox: ToolBox, templates: Templates) -
                 text = f"Skipped {name}: the time budget for this question is used up."
                 update["budget_note"] = "time budget reached"
             else:
-                with observer().tool(name, args) as traced:
+                with observer().tool(name, args, "retriever" if name in LOOKUP_TOOLS else "tool") as traced:
                     result = toolbox.run(name, args, pool)
                     traced.update(n_results=result.n_results, error=result.error)
                 pool = result.pool

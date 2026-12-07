@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from legal_rag.obs.logging import get_logger
-from legal_rag.obs.tracing import TraceInfo
+from legal_rag.obs.tracing import StepKind, TraceInfo
 from legal_rag.settings import Settings
 
 if TYPE_CHECKING:
@@ -152,17 +152,18 @@ class LangSmithObserver:
             yield _QueryHandle(run, self._client, self.capture_io, self._project_id)
 
     @contextmanager
-    def node(self, name: str) -> Iterator[Any]:
+    def node(self, name: str, kind: StepKind = "span") -> Iterator[Any]:
         yield _NullHandle()  # LangGraph records the node runs itself
 
     @contextmanager
-    def tool(self, name: str, args: Mapping[str, Any]) -> Iterator[Any]:
+    def tool(self, name: str, args: Mapping[str, Any], kind: StepKind = "tool") -> Iterator[Any]:
         from langsmith.run_helpers import get_current_run_tree, trace
 
         if get_current_run_tree() is None:  # not inside a question: nothing to attach to
             yield _NullHandle()
             return
         # Tool arguments hold the agent's search queries (text from the user's question).
+        # Run type stays "tool": LangSmith's "retriever" runs expect documents as output.
         inputs = dict(args) if self.capture_io else {}
         with trace(name, "tool", inputs=inputs, metadata={"arg_names": sorted(args)}) as run:
             yield _RunHandle(run)

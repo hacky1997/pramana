@@ -103,8 +103,12 @@ server, pin `langfuse>=4,<5`.
 
 - `user_id`: the caller's key hash (`key:…`, never the key) or `ip:…` with auth off;
 - `session_id`, plus `request_id` and the index version as metadata;
-- a span per graph node, a generation per LLM call (model, input/output tokens, provider, retries, outcome)
-  and a tool observation per agent tool call (tool name and result count);
+- an observation per graph node, typed by what it does (Langfuse observation types): `guard` is a
+  `guardrail`, `agent` an `agent`, `fast_retrieve` a `retriever`, `grade` and `verify` `evaluator`s, the rest
+  `span`s (`agent/graph.py` `NODE_KINDS`);
+- a generation per LLM call (model, input/output tokens, provider, retries, outcome);
+- an observation per agent tool call (tool name and result count): `retriever` for look-ups
+  (`agent/tools.py` `LOOKUP_TOOLS`), otherwise `tool`;
 - scores: `verdict` and `budget_stopped`.
 
 Filter by user for per-key spend, by `verdict` for bad answers, and by `environment=eval` for eval runs.
