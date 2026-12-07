@@ -42,13 +42,13 @@ Agent and LLM settings follow the same rule on a dev sample end to end (next sec
 | `rerank_model` | none | validated (dev): reranker worse | `dev/dev-lbrag-rerank.json` |
 | `chunk_size` | 256 words | validated (dev): 128 worse | `dev/dev-lbrag-chunk128.json` |
 | `chunking_strategy` | recursive | inherited | - |
-| `chunk_overlap` | 32 | inherited - testing | below |
-| `embedding_model` | bge-small-en-v1.5 | inherited (decided on the synthetic corpus) - testing | below |
-| `fusion_k` | 60 | inherited (literature default) - testing | below |
-| `resolve_pool` | 20 | chosen by hand - testing | below |
-| `doc_head_chars` | 1500 | chosen by hand - testing | below |
-| `lexical_max_terms` | 48 | chosen by hand - testing | below |
-| `route_doc_types` | on | chosen by hand - testing | below |
+| `chunk_overlap` | 32 | inherited - testing (reindex) | below |
+| `embedding_model` | bge-small-en-v1.5 | inherited (decided on the synthetic corpus) - testing (reindex) | below |
+| `fusion_k` | 60 | validated (dev): 10 and 30 worse, 120 no clear difference | `dev/cfg-*-fusion_k-*.json` |
+| `resolve_pool` | 20 | validated (dev): 5, 10, 40 no clear difference | `dev/cfg-*-resolve_pool-*.json` |
+| `doc_head_chars` | 1500 | validated (dev): 500, 3000 no clear difference | `dev/cfg-*-doc_head_chars-*.json` |
+| `lexical_max_terms` | 48 | validated (dev): 16 worse, 32 and 96 no clear difference | `dev/cfg-*-lexical_max_terms-*.json` |
+| `route_doc_types` | on | validated (dev): off is worse (IL-TUR recall@10 −5.5 points) | `dev/cfg-*-route_doc_types-*.json` |
 | `top_k`, `agent_search_k` | 5 | inherited - end to end | next section |
 | `run_max_llm_calls` | 24 | inherited - end to end | 66% of the prototype's answers stopped at it (03-baseline.md) |
 | `run_timeout_s` | 90 | inherited - end to end | |
@@ -63,4 +63,29 @@ Agent and LLM settings follow the same rule on a dev sample end to end (next sec
 
 ## Retrieval experiments (dev)
 
-_To be filled from `evals/results/dev/cfg-*.json`._
+Reference: the current configuration (`evals/profiles/sweep/base.env`), run twice - identical on all
+250 dev questions (retrieval is deterministic at these depths). `python -m evals.decide` applies the
+rule above; no tested value was adopted:
+
+| Value | LegalBench-RAG char recall@8 | doc hit@1 | char recall@64 | IL-TUR recall@10 | Decision |
+|---|---|---|---|---|---|
+| fusion_k 10 | +0.7 | 0.0 | **−2.9 [−5.5, −0.8]** | −0.5 | worse |
+| fusion_k 30 | 0.0 | 0.0 | **−1.1 [−2.8, −0.0]** | 0.0 | worse |
+| fusion_k 120 | +0.5 | 0.0 | +0.5 | 0.0 | keep |
+| resolve_pool 5 / 10 / 40 | ≤ +0.7 | ≤ +0.7 | 0.0 | ≤ +0.3 | keep |
+| lexical_max_terms 16 | −0.3 | 0.0 | **−1.9 [−4.3, −0.0]** | +2.2 | worse |
+| lexical_max_terms 32 / 96 | 0.0 | 0.0 | 0.0 | +1.1 / +1.8 | keep |
+| doc_head_chars 500 / 3000 | −0.1 / −1.1 | −1.3 / −1.3 | −1.0 / −1.3 | +1.6 / +1.0 | keep |
+| route_doc_types off | −0.5 | −0.7 | −1.9 | **−5.5 [−8.7, −2.8]** | worse |
+
+Points; bold = interval excludes zero. The defaults hold: the tested alternatives are no better, and
+several are worse. Found while preparing the sweep: `doc_head_chars` had no effect on an existing
+index at all (the stored heads were never rebuilt) - fixed before measuring it.
+
+### Measurement noise found on the way
+
+Chroma's approximate vector search is not deterministic across processes at very deep result
+lists: asked for 600 candidates over the 5,223-chunk clause library, it returned one of two
+different sets (3 of 6 runs each). Only the prototype's hybrid retrieval asks that deep (3× the
+depth); on ACORD its NDCG@10 is 0.527 or 0.531 between runs. Scoped and dense retrieval (4 of 4
+runs) and every LegalBench-RAG / IL-TUR run were identical.
