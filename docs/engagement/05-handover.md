@@ -52,14 +52,23 @@ A running server switches to a promoted version on its next request without a re
 
 ```bash
 # retrieval (no LLM, ~3 min each)
-uv run python -m evals.run --mode retrieval --retriever scoped \
+uv run python -m evals.run --mode retrieval --retriever scoped --profile evals/profiles/kb.env \
   --dataset evals/datasets/external/legalbench_rag.jsonl --subset evals/datasets/legalbench_rag_sample_ids.txt
-uv run python -m evals.run --mode retrieval --retriever scoped --dataset evals/datasets/external/iltur_lsi_test.jsonl
-# end to end (LLM; mind the provider's quota - ~10 calls per question)
-uv run python -m evals.run --mode full --dataset evals/datasets/external/legalbench_rag.jsonl \
-  --subset evals/datasets/legalbench_rag_full_ids.txt
+uv run python -m evals.run --mode retrieval --retriever scoped --profile evals/profiles/kb.env \
+  --dataset evals/datasets/external/iltur_lsi_test.jsonl
+# end to end (LLM; mind the provider's quota)
+uv run python -m evals.run --mode full --profile evals/profiles/kb.env --profile evals/profiles/llm-groq.env \
+  --dataset evals/datasets/external/legalbench_rag.jsonl --subset evals/datasets/legalbench_rag_full_ids.txt
 uv run python -m evals.report                      # regenerate the README results
 ```
+
+**Every measurement runs from committed profiles** (`evals/profiles/`, layered left to right on the
+code defaults; `evals/profile.py`). With `--profile` the run ignores `.env` except for API keys and
+refuses behaviour settings in the shell, so a number in a result file is reproducible from the
+repository alone; each result records all ~100 behaviour settings, their hash, the profiles and the
+LLM chain, and `--resume` refuses a different configuration. A measured run uses one model and no
+fallback: a fallback inside a run mixes models and confounds the comparison. The fallback chain is
+for production uptime.
 
 Tune only on the dev splits (`*_dev_ids.txt`); the evaluation samples are for reporting.
 

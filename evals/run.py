@@ -102,11 +102,31 @@ def resume_plan(previous: dict[str, Any], meta: dict[str, Any], items: Sequence[
             raise SystemExit(f"cannot resume: {key} differs ({pm.get(key)!r} vs {meta.get(key)!r})")
     if pm.get("git_dirty") or meta.get("git_dirty"):
         raise SystemExit("cannot resume: a run from a dirty working tree")
+    if (pm.get("hermetic") or meta.get("hermetic")) and (
+        pm.get("config_sha256") != meta.get("config_sha256") or pm.get("llm_chain") != meta.get("llm_chain")
+    ):
+        raise SystemExit("cannot resume: the configuration differs (config_sha256 or llm_chain)")
     for key in ("llm_provider", "llm_model", "retriever", "embedding_model", "collection"):
         if pm["settings"].get(key) != meta["settings"].get(key):
             raise SystemExit(f"cannot resume: setting {key} differs")
     keep = {r["id"]: r for r in previous["items"] if not r.get("provider_error")}
     return [keep[i.id] for i in items if i.id in keep], [i for i in items if i.id not in keep]
+
+
+def run_retriever(settings: Any, mode: str, requested: str | None) -> str:
+    """The retriever a run uses. Retrieval mode: the one asked for (default hybrid, the prototype's).
+    Full mode: the configured one - the agent is built from settings, so a different ``--retriever``
+    would only mislabel the run. Full mode also needs an explicit LLM provider: ``auto`` picks by
+    whichever keys the machine has, so the model under test would differ between machines."""
+    if mode != "full":
+        return requested or "hybrid"
+    configured = {"legacy": "hybrid"}.get(settings.retriever, settings.retriever)
+    if requested and requested != configured:
+        raise SystemExit(f"full mode uses RETRIEVER={settings.retriever}; set RETRIEVER in a profile, "
+                         f"not --retriever {requested}")  # fmt: skip
+    if settings.llm_provider == "auto":
+        raise SystemExit("full mode needs an explicit LLM_PROVIDER (a profile such as evals/profiles/llm-groq.env)")
+    return str(configured)
 
 
 def is_provider_error(error: str | None) -> bool:
@@ -274,8 +294,17 @@ def main() -> None:
     ap.add_argument(
         "--retriever",
         choices=["hybrid", "dense", "scoped"],
-        default="hybrid",
-        help="hybrid/dense: the prototype's retrieval; scoped: retrieval/retriever.py",
+        default=None,
+        help="retrieval mode: hybrid/dense (the prototype's retrieval) or scoped (retrieval/retriever.py); "
+        "default hybrid. Full mode uses the configured RETRIEVER; giving a different one here is an error.",
+    )
+    ap.add_argument(
+        "--profile",
+        action="append",
+        default=None,
+        help="configuration profile (evals/profiles/*.env), repeatable, later overriding earlier. With a "
+        "profile the run is hermetic: behaviour comes only from the profiles and the code defaults, "
+        ".env supplies API keys only (evals/profile.py).",
     )
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--subset", default=None, help="file with one item id per line (fixed comparison subset)")
@@ -310,7 +339,14 @@ def main() -> None:
     if args.limit:
         items = items[: args.limit]
 
-    settings = get_settings()
+    if args.profile:
+        from evals import profile as profile_mod
+
+        settings = profile_mod.apply(args.profile)
+    else:
+        print("warning: no --profile: settings come from .env and the environment; the run is not reproducible")
+        settings = get_settings()
+    args.retriever = run_retriever(settings, args.mode, args.retriever)
     if not args.web:
         settings = settings.model_copy(update={"web_search_enabled": False})
     if args.index:  # a version not (yet) active: `legal-rag index eval`
@@ -356,6 +392,17 @@ def main() -> None:
             "retriever": args.retriever,
         },
     }
+    # The whole configuration, not a hand-picked subset: every behaviour setting, its hash (compared
+    # by --resume), the profiles it came from, and where this machine keeps its files.
+    from evals import profile as profile_mod
+
+    meta.update(
+        hermetic=bool(args.profile),
+        profiles=[{"path": str(p), "sha256": _sha256(str(p))} for p in args.profile or []],
+        config=profile_mod.resolved(settings),
+        config_sha256=profile_mod.config_sha256(settings),
+        locations=profile_mod.locations(settings),
+    )
 
     if args.mode == "retrieval":
         spans = any(has_spans(i) for i in items)
@@ -394,6 +441,8 @@ def main() -> None:
         from legal_rag.llm.providers import get_provider
 
         provider = get_provider(settings)
+        chain = getattr(provider, "_providers", [provider])  # a fallback chain, or the one provider
+        meta["llm_chain"] = [f"{p.name}:{getattr(p, 'model', None)}" for p in chain]
         meta["settings"].update(
             llm_provider=provider.name, llm_model=getattr(provider, "model", None), groq_model=settings.groq_model,
             web_search=settings.web_search_enabled,
