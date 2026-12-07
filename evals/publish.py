@@ -6,7 +6,7 @@ Publish an eval run to the experiment trackers: Langfuse and LangSmith.
 The results file is the record (AGENTS.md §9: numbers come from committed results). This copies
 it into each tool's dataset and experiment views so runs can be browsed and compared there;
 nothing is re-computed. Dataset items are upserted by id. An experiment is published once:
-LangSmith refuses a second copy; Langfuse would add the items to it again, so don't.
+both tools refuse a second copy of the same results file.
 
 Per tool:
   dataset     one per benchmark file (and subset); one item per question, keyed by the item id
@@ -24,6 +24,7 @@ The benchmark file must be the one the run used (same sha256), or nothing is pub
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import uuid
@@ -134,9 +135,15 @@ def to_langfuse(path: str | Path, settings: Settings) -> str:
             dataset_name=name, id=f"{name}:{item.id}", input={"id": item.id},
             expected_output={"gold": gold(item, with_text=False)}, metadata=provenance(item),
         )  # fmt: skip
+    dataset = lf.get_dataset(name)
+    experiment = experiment_name(path)
+    # Langfuse would add a second run's items to the same experiment; refuse, as LangSmith does.
+    since = datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC)
+    if lf.api.experiments.list(from_start_time=since, name=experiment, dataset_id=dataset.id, limit=1).data:
+        raise PublishError(f"Langfuse already has an experiment named {experiment}; delete it there to republish")
     by_id = {r["id"]: r for r in rows}
     wanted = {f"{name}:{r['id']}" for r in rows}
-    data = [i for i in lf.get_dataset(name).items if i.id in wanted]
+    data = [i for i in dataset.items if i.id in wanted]
 
     def task(*, item: Any, **_: Any) -> dict[str, Any]:
         return {k: v for k, v in by_id[item.input["id"]].items() if k != "answer"}
@@ -144,7 +151,7 @@ def to_langfuse(path: str | Path, settings: Settings) -> str:
     def evaluate(*, output: dict[str, Any], **_: Any) -> list[Any]:
         return [Evaluation(name=k, value=v) for k, v in scores(output).items()]
 
-    result = lf.run_experiment(name=experiment_name(path), run_name=experiment_name(path), data=data, task=task,
+    result = lf.run_experiment(name=experiment, run_name=experiment, data=data, task=task,
                                evaluators=[evaluate], metadata=run_metadata(meta), max_concurrency=8)  # fmt: skip
     lf.flush()
     return str(result.experiment_url or result.run_name)

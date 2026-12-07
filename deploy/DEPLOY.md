@@ -148,7 +148,7 @@ question) and an experiment (one run per item, its metrics, the run's git sha an
 tool; `--to langsmith` or `--to langfuse` picks one. Nothing is recomputed; the benchmark file must match the
 run's `dataset_sha256`. Scores are the decision metrics and headline ones (`evals/publish.py` `SCORES`); every
 metric is in the run's output. LangSmith keeps feedback scores to 4 decimals; the output has full precision.
-An experiment is published once (LangSmith refuses a second copy).
+An experiment is published once: both tools refuse a second copy of the same results file.
 
 ## Adding documents
 
