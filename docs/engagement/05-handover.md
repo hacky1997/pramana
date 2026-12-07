@@ -14,6 +14,9 @@ uv run python -m evals.external.legalbench_rag   # downloads + verifies the arch
                                                  # installs 714 documents into data/kb/legalbench/
 uv run python -m evals.external.iltur_lsi        # 100 IPC sections into data/kb/ipc/ (Hugging Face login,
                                                  # accept the IL-TUR terms on the Hub first)
+uv run python -m evals.external.new_criminal_laws  # BNS, BNSS, BSA into data/kb/{bns,bnss,bsa}/ and IL-TUR
+                                                 # restated in the BNS; the four PDFs are downloaded by
+                                                 # hand into data/external/bns/ (see the module docstring)
 ```
 
 Settings for this deployment (`.env`):
@@ -55,7 +58,7 @@ A running server switches to a promoted version on its next request without a re
 uv run python -m evals.run --mode retrieval --retriever scoped --profile evals/profiles/kb.env \
   --dataset evals/datasets/external/legalbench_rag.jsonl --subset evals/datasets/legalbench_rag_sample_ids.txt
 uv run python -m evals.run --mode retrieval --retriever scoped --profile evals/profiles/kb.env \
-  --dataset evals/datasets/external/iltur_lsi_test.jsonl
+  --dataset evals/datasets/external/iltur_lsi_test.jsonl --doc-types penal_code      # also iltur_lsi_bns_test
 # end to end (LLM; mind the provider's quota)
 uv run python -m evals.run --mode full --profile evals/profiles/kb.env --profile evals/profiles/llm-groq.env \
   --dataset evals/datasets/external/legalbench_rag.jsonl --subset evals/datasets/legalbench_rag_full_ids.txt

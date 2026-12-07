@@ -49,6 +49,7 @@ Agent and LLM settings follow the same rule on a dev sample end to end (next sec
 | `doc_head_chars` | 1500 | validated (dev): 500, 3000 no clear difference | `dev/cfg-*-doc_head_chars-*.json` |
 | `lexical_max_terms` | 48 | validated (dev): 16 worse, 32 and 96 no clear difference | `dev/cfg-*-lexical_max_terms-*.json` |
 | `route_doc_types` | on | validated (dev): off is worse (IL-TUR recall@10 −5.5 points) | `dev/cfg-*-route_doc_types-*.json` |
+| `doc_types` (statutes) | by Act family: `penal_code` (IPC, BNS), `procedure_code` (BNSS), `evidence_code` (BSA) | chosen from a measured failure (below); dev: LegalBench-RAG no clear difference | `dev/acts-*.json`, `*R3-*` … `*R5-*` |
 | `top_k`, `agent_search_k` | 5 | inherited - end to end | next section |
 | `run_max_llm_calls` | 24 | inherited - end to end | 66% of the prototype's answers stopped at it (03-baseline.md) |
 | `run_timeout_s` | 90 | inherited - end to end | |
@@ -89,3 +90,43 @@ lists: asked for 600 candidates over the 5,223-chunk clause library, it returned
 different sets (3 of 6 runs each). Only the prototype's hybrid retrieval asks that deep (3× the
 depth); on ACORD its NDCG@10 is 0.527 or 0.531 between runs. Scoped and dense retrieval (4 of 4
 runs) and every LegalBench-RAG / IL-TUR run were identical.
+
+## The law in force: statutes in the knowledge base (2026-12-07)
+
+The BNS, BNSS and BSA (1,059 sections, 01-discovery.md) joined the knowledge base next to the
+100 IPC sections. Retrieval only, test samples; IL-TUR recall@10, LegalBench-RAG char recall@8:
+
+| Run | Statute types | IL-TUR filter | LegalBench-RAG (scoped) | IL-TUR, scoped |
+|---|---|---|---|---|
+| R2 (`*R2-*`) - before the new Acts | `statute` (IPC only) | none | 0.507 | 0.165 |
+| R3 (`*R3-*`) | one type per Act folder | none | 0.508 | 0.020 |
+| R4 (`*R4-*`) | all `statute` | none | 0.508 | 0.020 |
+| R5 (`*R5-*`) | by Act family | none | 0.508 | 0.020 |
+| R5 | by Act family | `penal_code` | - | 0.057 strict, 0.114 either code |
+
+* **R3.** Four statute types have centroids too close to route between (in a diagnostic on 60
+  cases, not a committed run: 58 routed nowhere), so a statute question was scoped to one document anywhere in the knowledge base.
+* **R4.** One `statute` type routes again, but case facts read like procedure (charge-sheet,
+  trial, bail): 73% of the top-5 results were BNSS sections, 11% BSA.
+* **R5.** Typed by Act family, with the search restricted to the penal codes. Most BNS sections
+  restate an IPC section, so the strict metric (only the labelled code counts) and `recall_eq`
+  (the one-to-one counterpart from the correspondence table also counts) are both reported. On dev,
+  `recall_eq@10` with the filter is 0.096 against 0.097 before the new Acts (`dev/acts-iltur-penal.json`,
+  `dev/cfg-iltur-base.json`): the same provisions are found, about half of them as the BNS section.
+* **Without a filter, offence questions fail** (0.020): the type router does not pick `penal_code`
+  from case facts. The filter has to come from the caller - for the agent, its search tool
+  (end-to-end runs, next).
+
+With the filter, the three retrievers are within noise of each other on IL-TUR
+(`python -m evals.compare`, paired; recall_eq@10):
+
+| | IPC labels | BNS labels |
+|---|---|---|
+| prototype hybrid | 0.128 | 0.125 |
+| dense | 0.108 | 0.112 |
+| scoped | 0.114 (vs hybrid −0.014 [−0.038, +0.010]) | 0.100 (vs hybrid −0.025 [−0.057, +0.005]) |
+
+On the strict metric hybrid finds the BNS version more often (BNS labels 0.123 vs scoped 0.091,
+−0.032 [−0.063, −0.003], worse for scoped) and the IPC version less (0.025 vs 0.057). Scoped
+retrieval's earlier IL-TUR advantage (R0 hybrid 0.010 → R2 scoped 0.165) came from routing statute
+questions to the statutes, not from ranking.

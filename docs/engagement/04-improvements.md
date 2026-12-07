@@ -46,6 +46,10 @@ LegalBench-RAG questions outside both samples, 100 IL-TUR cases from the train s
   use statute wording, so retrieval alone cannot map them; this is a task for the agent's reasoning
   over retrieved statutes, measured end to end below. Precision stays low by construction: a chunk
   is ~1,500 characters, a gold answer ~300.
+- **The IL-TUR gain was routing, not ranking** (found 2026-12-07, after the BNS, BNSS and BSA joined
+  the knowledge base): scoped retrieval sent statute questions to the statutes, the prototype
+  searched everything. Given the same filter to the penal codes, the three retrievers are within
+  noise of each other on IL-TUR (06-configuration.md, "The law in force").
 
 ### Cross-encoder rerank - **rejected**
 
