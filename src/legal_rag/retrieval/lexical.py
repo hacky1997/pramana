@@ -318,7 +318,7 @@ class LexicalIndex:
                     "SELECT source, doc_type, card FROM docs WHERE card IS NOT NULL ORDER BY source"
                 ).fetchall()
             if rows:
-                mat = np.stack([np.frombuffer(c, dtype=np.float32) for _, _, c in rows])
+                mat: np.ndarray = np.stack([np.frombuffer(c, dtype=np.float32) for _, _, c in rows])
                 mat = mat / np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-12)
             else:
                 mat = np.zeros((0, 0), dtype=np.float32)
