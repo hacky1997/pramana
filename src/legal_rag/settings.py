@@ -196,6 +196,7 @@ class Settings(BaseSettings):
     statute_classifier_path: Path = Path("data/models/statute_classifier.joblib")
     statute_min_probability: float = Field(0.5, ge=0.0, le=1.0)
     statute_sections: int = Field(10, ge=1, le=100)  # predicted sections whose documents join the list
+    statute_scope: bool = False  # also search within the predicted sections' documents (dense and BM25)
     doc_head_chars: int = Field(1500, ge=100, le=20000)  # opening text kept per document (card, title search)
     lexical_max_terms: int = Field(48, ge=1, le=256)  # distinct query words sent to full-text search
     # Hybrid retrieval re-ranks a wider semantic candidate pool: max(top_k * factor, min).

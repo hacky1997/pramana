@@ -125,11 +125,14 @@ class Retriever:
             lists["dense"] = self._dense(q, n, doc_types=types)
             lists["lexical"] = self._lexical(query, n, doc_types=types)
             scope = self._resolve(query, q, types, explain)
+            if cfg.statute_classifier:
+                predicted = self._statute_sources(query, explain)
+                lists["statutes"] = self._first_chunks(predicted)
+                if cfg.statute_scope:
+                    scope = list(dict.fromkeys(predicted + scope))
         if scope:
             lists["dense_scoped"] = self._dense(q, n, sources=scope)
             lists["lexical_scoped"] = self._lexical(query, n, sources=scope)
-        if cfg.statute_classifier and not sources:
-            lists["statutes"] = self._statutes(query, explain)
         explain.lists = {k: len(v) for k, v in lists.items()}
         fused = reciprocal_rank_fusion([v for v in lists.values() if v], cfg.fusion_k)
         if cfg.rerank_model:
@@ -201,19 +204,22 @@ class Retriever:
     ) -> list[RetrievedChunk]:
         return query_vector(self.collection, q, n, self._where(doc_types, sources))
 
-    def _statutes(self, query: str, explain: Explain) -> list[RetrievedChunk]:
-        """The predicted sections' opening chunks, most likely first, if the classifier is sure
-        enough that the question is about these facts (retrieval/statutes.py)."""
+    def _statute_sources(self, query: str, explain: Explain) -> list[str]:
+        """The predicted sections' documents, most likely first, if the classifier is sure enough
+        that the question describes facts it knows (retrieval/statutes.py); otherwise none."""
         from legal_rag.retrieval.statutes import load
 
         clf = load(self.config.statute_classifier_path)
-        if clf is None or self.lexical is None:
+        if clf is None:
             return []
         pred = clf.predict(query, self.config.statute_sections)
         explain.statute_probability = round(pred.top_probability, 4)
-        if pred.top_probability < self.config.statute_min_probability:
+        return pred.sources if pred.top_probability >= self.config.statute_min_probability else []
+
+    def _first_chunks(self, sources: list[str]) -> list[RetrievedChunk]:
+        if not sources or self.lexical is None:
             return []
-        hits = self.lexical.first_chunks(pred.sources)
+        hits = self.lexical.first_chunks(sources)
         return [RetrievedChunk(id=h.chunk_id, text=h.text, score=1.0 / i, metadata=h.metadata, rank=i)
                 for i, h in enumerate(hits, start=1)]  # fmt: skip
 

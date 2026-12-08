@@ -282,6 +282,14 @@ def test_a_sure_classifier_adds_its_sections_and_an_unsure_one_adds_nothing(kb, 
     assert r.last_explain.lists["statutes"] == 1 and r.last_explain.statute_probability > 0.5
     assert "ipc/Section_302.txt" in {h.metadata["source"] for h in hits}
 
+    def rank_of_302(cfg_):
+        r_ = Retriever(cfg_, col, EMB, open_lexical(cfg_, col, EMB))
+        got = [h.metadata["source"] for h in r_.search(facts, 20)]
+        return got.index("ipc/Section_302.txt")
+
+    scoped = on.model_copy(update={"statute_scope": True})  # the predicted statutes are searched within too
+    assert rank_of_302(scoped) <= rank_of_302(on)
+
     unsure = on.model_copy(update={"statute_min_probability": 1.0})
     r = Retriever(unsure, col, EMB, open_lexical(unsure, col, EMB))
     r.search(facts, 4)
