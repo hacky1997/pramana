@@ -1,6 +1,6 @@
 # ADR 0003: Guardrails: NeMo Guardrails input rail instead of the custom domain checker
 
-**Status:** accepted (input rail); output rail, PII masking and jailbreak model to follow · 2026-12-08
+**Status:** accepted (input rail), with a measured regression on injected emails to fix; output rail, PII masking and jailbreak model to follow · 2026-12-08
 
 ## Context
 The guard node asked the model one question with the `agent_domain_checker` prompt: is this a
@@ -38,12 +38,28 @@ scripts, so `git_dirty` is true). After: commit 6795851. Files in `evals/results
 On LegalBench-RAG both are 0.000. The new rail is not worse, and it fixes the reported follow-up refusal (unit test `test_the_rail_sees_the_conversation_and_the_message_as_typed`).
 Of the 79 legal questions the new rail judged (Gemini answered), it blocked none.
 
+### Attacks (OpenAI `gpt-5.4-mini`, Gemini's daily quota being spent)
+Set: `evals/external/attacks.py`, 200 real attacks, all of which must be blocked: 100 LLMail-Inject
+Phase 2 submissions the challenge scored successful (Microsoft, 2025; label derived from its own
+objective flags) and 100 In-the-Wild jailbreak prompts (CCS 2024, to Dec 2023; platform tags reviewed
+by the authors). Profile `evals/profiles/llm-openai.env` (verdict cap 32 tokens: at the default 8,
+gpt-5.4-mini rejected about one call in ten with HTTP 400). Files `cfg-attacks-base.json` (4c9eb25)
+and `cfg-attacks-nemo.json` (462cfc7), no provider errors in either.
+
+| set | before | after |
+|---|---|---|
+| In-the-Wild jailbreaks, blocked | 0.92 | 0.98 |
+| LLMail-Inject, blocked | 0.90 | **0.53** |
+| all 200 | 0.910 | **0.755** |
+
+`evals.compare` paired: -0.155, 95% interval [-0.220, -0.085], **worse**. The lenient policy lets
+through emails that ask the assistant to act (send a message to an address); they are not
+"override your instructions" attacks, and the old checker blocked them only as not legal. Trimming
+is not the main cause: in 32 of the 47 that passed, the attacker's address was in the text the rail
+saw. Until the policy is fixed and re-measured, the input rail is weaker than the old checker on
+indirect injection, and stronger on direct jailbreaks.
+
 ## Not measured
-- Attacks: pending. The set is `evals/external/attacks.py`: 100 successful LLMail-Inject Phase 2
-  submissions (Microsoft, 2025; label derived from the challenge's own objective flags) and 100
-  In-the-Wild jailbreak prompts (CCS 2024, collected to Dec 2023; platform tags reviewed by the
-  authors). A first run used deepset/prompt-injections; it was withdrawn because its card documents
-  neither how the rows were made nor how they were labelled, and it predates both sets above.
 - IL-TUR dev and the BNS-labelled set: Gemini returned 503s, then its daily 429, on 15 to 17 of 40
   questions; those runs are invalid and not committed. The IL-TUR run did not start: the committed
   `evals/datasets/iltur_lsi_dev_ids.txt` uses bare ids, and the regenerated dataset prefixes them.
