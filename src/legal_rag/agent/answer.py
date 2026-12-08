@@ -45,7 +45,7 @@ def check_citations(draft: str, n_evidence: int) -> str:
     """Deterministic verdict: no_answer | no_citations | bad_citations | ok.
 
     A draft that cites anything is an answer, even if it also says part of the question is
-    "not found" - it goes through the citation and grounding checks like any other answer.
+    "not found", it goes through the citation and grounding checks like any other answer.
     Only an uncited draft that says "not found" is a no-answer (and is shown as NOT_FOUND).
     """
     nums = cited_numbers(draft)
@@ -79,7 +79,7 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
         evidence = select_evidence(state, top_n, cap)
         if not evidence:
             if state.get("error") and not _finished_explicitly(state):
-                # Nothing was found because a call failed - don't report that as "not in the corpus".
+                # Nothing was found because a call failed, don't report that as "not in the corpus".
                 return {"draft": "", "evidence": [], "verdict": "unverified"}
             return {"draft": NOT_FOUND, "evidence": [], "verdict": ""}
         memory = (state.get("memory_context") or "").strip()
@@ -87,7 +87,7 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
         evidence = fit_evidence(evidence, config.max_context_chars - len(memory))
         context = numbered_context(evidence)
         if memory:
-            context = f"(Conversation context - not a citable source)\n{memory}\n\n{context}"
+            context = f"(Conversation context, not a citable source)\n{memory}\n\n{context}"
         question = state["original_query"]
         if state.get("verifier_feedback"):
             question += (

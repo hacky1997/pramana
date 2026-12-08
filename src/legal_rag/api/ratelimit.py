@@ -1,6 +1,6 @@
 """Per-caller token-bucket rate limit.
 
-DECISION: in-process state - correct for a single instance (the target deployment).
+DECISION: in-process state, correct for a single instance (the target deployment).
 Running several replicas would need a shared store (e.g. Redis) instead.
 """
 

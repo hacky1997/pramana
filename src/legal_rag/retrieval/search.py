@@ -39,7 +39,7 @@ class RetrievedChunk:
 
 # ─────────────────────────── lexical helpers ─────────────────────────────────
 
-# A provision reference: kind (with the abbreviations practitioners write) and number - dotted
+# A provision reference: kind (with the abbreviations practitioners write) and number, dotted
 # clause numbering (4.2.1), letter suffixes (66C, 120-B), sub-clauses (13(1)(ia)) and Roman
 # numerals (Article IV) kept whole, so "Section 4.2" never matches every Section 4.x (finding F7).
 _REF_RE = re.compile(

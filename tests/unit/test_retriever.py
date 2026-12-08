@@ -81,7 +81,7 @@ def test_ingest_builds_the_sidecar_and_keeps_it_in_step(kb):
     assert lex.search("cheating dishonestly", 5) == []  # the old text is gone
     assert {h.metadata["source"] for h in lex.search("forgery", 5)} == {"ipc/Section_420.txt"}
 
-    # A removed file leaves the catalogue and the index - also when another file of the same size
+    # A removed file leaves the catalogue and the index, also when another file of the same size
     # arrives in the same run, so the chunk count alone can't tell anything changed.
     (corpus / "ipc/Section_302.txt").unlink()
     (corpus / "ipc/Section_34.txt").write_text("Section 34. Acts done by several persons in furtherance of common "
@@ -146,7 +146,7 @@ def test_rrf_rewards_agreement_between_lists():
     a = [RetrievedChunk(id=x, text=x, score=0.0, metadata={}) for x in ("p", "q", "r")]
     b = [RetrievedChunk(id=x, text=x, score=0.0, metadata={}) for x in ("r", "q", "s")]
     fused = reciprocal_rank_fusion([a, b], k=60)
-    # r: 1/61 + 1/63, q: 2/62 (just below), p: 1/61, s: 1/63 - found by both lists beats ranked first once.
+    # r: 1/61 + 1/63, q: 2/62 (just below), p: 1/61, s: 1/63, found by both lists beats ranked first once.
     assert [c.id for c in fused] == ["r", "q", "p", "s"] and fused[0].rank == 1
 
 

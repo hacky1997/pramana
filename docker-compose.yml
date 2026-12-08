@@ -18,7 +18,7 @@ services:
     build: .
     expose:
       - "8080"   # reachable only through the proxy
-    # Secrets (GROQ_API_KEY, LANGFUSE_*) come from .env at runtime - never baked into the image.
+    # Secrets (GROQ_API_KEY, LANGFUSE_*) come from .env at runtime, never baked into the image.
     # Langfuse runs as its own stack (deploy/DEPLOY.md "Observability"); LANGFUSE_BASE_URL must be
     # reachable from this container, e.g. http://host.docker.internal:3000.
     env_file:

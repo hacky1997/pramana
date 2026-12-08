@@ -58,7 +58,7 @@ def build_messages(
 ) -> list[Message]:
     """Build a [system, user] message list.
 
-    Only the *context* is trimmed to fit the budget - the question and the
+    Only the *context* is trimmed to fit the budget, the question and the
     template instructions are always kept intact.
     """
     tmpl = _resolve_template(template_name, templates)

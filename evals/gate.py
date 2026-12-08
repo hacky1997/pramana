@@ -92,7 +92,7 @@ def main() -> None:
         if not run["meta"].get("valid", True):
             sys.exit(f"refusing to promote an invalid run: {run['meta'].get('invalid_reason')}")
         if run["meta"].get("git_dirty"):
-            sys.exit("refusing to promote a run made from a dirty working tree - commit first")
+            sys.exit("refusing to promote a run made from a dirty working tree, commit first")
         shutil.copyfile(args.run, base_path)
         print(f"promoted {args.run} -> {base_path}")
         return

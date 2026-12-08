@@ -1,9 +1,9 @@
 """
 Text embedders.
 
-* ``SentenceTransformerEmbedder`` - retrieval-trained models (default: BGE-small).
+* ``SentenceTransformerEmbedder``: retrieval-trained models (default: BGE-small).
   Some models expect an instruction prefix on *queries only*; see QUERY_PREFIXES.
-* ``MeanPoolEmbedder`` - legacy path for plain encoders such as LegalBERT
+* ``MeanPoolEmbedder``: legacy path for plain encoders such as LegalBERT
   (an MLM, not trained for retrieval). Kept so the two can be compared in evals.
 
 All embedders return L2-normalised float32 vectors, so cosine == dot product.

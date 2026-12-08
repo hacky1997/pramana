@@ -278,7 +278,7 @@ def run_ingest(
             report.activated = True
 
     if show_table:
-        table = Table(title=f"Ingestion Summary - {name}", show_lines=True)
+        table = Table(title=f"Ingestion Summary: {name}", show_lines=True)
         for col in ["File", "Ingested", "Unchanged", "Stale removed", "Time"]:
             table.add_column(col)
         for row in report.rows:

@@ -6,7 +6,7 @@ A/B comparison. ``RETRIEVER=scoped`` (review findings F2, F3) does, per question
 
 1. **Document-type routing.** The question's embedding is compared with each document type's
    centroid (the mean of its documents' cards). If one type is clearly closest (margin
-   ``DOC_ROUTE_MARGIN``), every list below is restricted to it - so a fact pattern about a crime
+   ``DOC_ROUTE_MARGIN``), every list below is restricted to it, so a fact pattern about a crime
    is not answered from merger agreements. Otherwise nothing is restricted.
 2. **Document resolution.** The documents the question most likely names: dense similarity to the
    document cards (title + opening text) fused with BM25 over titles and opening text.

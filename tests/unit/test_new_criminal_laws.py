@@ -65,10 +65,11 @@ def test_restated_cases_drop_crpc_labels_and_unmapped_ones(tmp_path: Path, monke
 
 def test_sections_are_found_in_order_and_headings_between_them_dropped():
     lines = [(t, None) for t in (
-        "1. Short title.-(1) This Act", "may be called X.", "2. Definitions.-In this", "(a) “act” means",
-        "3. is not a section start", "CHAPTER II", "OF PUNISHMENTS", "3. Punishments.-The punishments",
+        "1. Short title.\u2014(1) This Act", "may be called X.", "2. Definitions.\u2014In this", "(a) “act” means",
+        "3. is not a section start", "CHAPTER II", "OF PUNISHMENTS", "3. Punishments.\u2014The punishments",
     )]  # fmt: skip
     sections = m._split(lines)
     assert [n for n, _ in sections] == [1, 2, 3]
-    assert [t for t, _ in sections[1][1]] == ["2. Definitions.-In this", "(a) “act” means", "3. is not a section start"]
-    assert [t for t, _ in sections[2][1]] == ["3. Punishments.-The punishments"]
+    first = ["2. Definitions.\u2014In this", "(a) “act” means", "3. is not a section start"]
+    assert [t for t, _ in sections[1][1]] == first
+    assert [t for t, _ in sections[2][1]] == ["3. Punishments.\u2014The punishments"]

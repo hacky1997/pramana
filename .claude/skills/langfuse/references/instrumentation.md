@@ -39,15 +39,15 @@ Framework integrations (OpenAI, LangChain, etc.) handle model name, tokens, and 
 
 Docs: https://langfuse.com/docs/tracing
 
-**Beyond the baseline**, add context relevant to the app. Infer from code where possible; only ask when it's not obvious (e.g. how they judge a good vs. bad response, what they'd filter a dashboard by, which user segments they'd compare). These are not baseline - add only what fits.
+**Beyond the baseline**, add context relevant to the app. Infer from code where possible; only ask when it's not obvious (e.g. how they judge a good vs. bad response, what they'd filter a dashboard by, which user segments they'd compare). These are not baseline, add only what fits.
 
 | If code shows...                                     | Add                 | Why                                                                             |
 | ---------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------- |
-| Conversation history, chat endpoints, message arrays | `session_id`        | Groups conversations - [docs](https://langfuse.com/docs/tracing-features/sessions) |
-| User authentication, `user_id` variables             | `user_id`           | User filtering and cost attribution - [docs](https://langfuse.com/docs/tracing-features/users) |
-| Multiple distinct endpoints/features                 | `feature` tag       | Per-feature analytics - [docs](https://langfuse.com/docs/tracing-features/tags) |
-| Customer/tenant identifiers                          | `customer_tier` tag | Cost/quality breakdown by segment - [docs](https://langfuse.com/docs/tracing-features/tags) |
-| Feedback collection, ratings                         | Feedback score      | Quality filtering and trends - [docs](https://langfuse.com/docs/scores/overview) |
+| Conversation history, chat endpoints, message arrays | `session_id`        | Groups conversations: [docs](https://langfuse.com/docs/tracing-features/sessions) |
+| User authentication, `user_id` variables             | `user_id`           | User filtering and cost attribution: [docs](https://langfuse.com/docs/tracing-features/users) |
+| Multiple distinct endpoints/features                 | `feature` tag       | Per-feature analytics: [docs](https://langfuse.com/docs/tracing-features/tags) |
+| Customer/tenant identifiers                          | `customer_tier` tag | Cost/quality breakdown by segment: [docs](https://langfuse.com/docs/tracing-features/tags) |
+| Feedback collection, ratings                         | Feedback score      | Quality filtering and trends: [docs](https://langfuse.com/docs/scores/overview) |
 | Image/audio/file input or output (e.g. image generation, vision) | Media in observation input/output | Renders media in the UI; base64 data URIs and external URLs are handled automatically, wrap raw bytes/files in `LangfuseMedia`. Follow the [multi-modality docs](https://langfuse.com/docs/observability/features/multi-modality) to implement |
 
 ### 3. Run and Self-Audit the Traces (required)
@@ -56,9 +56,9 @@ Instrumentation isn't done when the code compiles. This is a loop you own as the
 
 **a.** Execute the instrumented path end-to-end so a trace is actually sent.
 
-**b.** Fetch the trace(s) you just created from Langfuse. Any method works (the Langfuse CLI, REST API, SDK, MCP); the CLI is usually simplest - see [references/cli.md](references/cli.md).
+**b.** Fetch the trace(s) you just created from Langfuse. Any method works (the Langfuse CLI, REST API, SDK, MCP); the CLI is usually simplest, see [references/cli.md](references/cli.md).
 
-**c.** Audit the trace against the best-practices page. **Always fetch it fresh - never audit from memory, this cannot be skipped** (the guidance changes over time):
+**c.** Audit the trace against the best-practices page. **Always fetch it fresh, never audit from memory, this cannot be skipped** (the guidance changes over time):
 
 https://langfuse.com/docs/observability/best-practices
 

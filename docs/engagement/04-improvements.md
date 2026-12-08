@@ -1,7 +1,7 @@
-# 04 - Improvements
+# 04: Improvements
 
-Each change below states the finding it answers ([02 - Architecture review](02-architecture-review.md)),
-the hypothesis, what changed, and what the measurement said - including the changes that were
+Each change below states the finding it answers ([02: Architecture review](02-architecture-review.md)),
+the hypothesis, what changed, and what the measurement said, including the changes that were
 **rejected** because the measurement said no. Every number comes from a committed file in
 `evals/results/`; tuning used only the dev splits (`evals/results/dev/`), never the evaluation
 samples.
@@ -19,11 +19,11 @@ LegalBench-RAG questions outside both samples, 100 IL-TUR cases from the train s
 
 ## Retrieval
 
-### Scoped retriever - **adopted** (F2, F3, F5)
+### Scoped retriever: **adopted** (F2, F3, F5)
 
 - **Hypothesis.** Most failures are *wrong document* (near-identical contracts) and *statute questions
   answered from contracts*; a retriever that routes by document type, resolves the document a
-  question names, and searches within it - with a real full-corpus lexical index - fixes both.
+  question names, and searches within it, with a real full-corpus lexical index, fixes both.
 - **Change.** `retrieval/retriever.py` + `retrieval/lexical.py` (`2b88d05`, default since `d3bfd9a`).
 - **Tuning on dev only.** `DOC_ROUTE_MARGIN` 0.03: the smallest margin with no wrong route on 250 dev
   questions. `SCOPE_DOCS` 1: char recall@8 0.367 (1 document) vs 0.293 (3) vs 0.225 (5) vs 0.132 (0).
@@ -33,7 +33,7 @@ LegalBench-RAG questions outside both samples, 100 IL-TUR cases from the train s
 |---|---|---|
 | right document at rank 1 | 64.6% | **92.4%** |
 | right document in top 8 | 76.0% | **93.7%** |
-| char recall@8 | 27.7% | **50.7%** - gain +23.0 points, paired bootstrap 95% CI [+20.2, +25.8] (`python -m evals.compare`) |
+| char recall@8 | 27.7% | **50.7%**, gain +23.0 points, paired bootstrap 95% CI [+20.2, +25.8] (`python -m evals.compare`) |
 | char recall@64 | 50.5% | **90.2%** |
 | char precision@8 | 1.7% | 3.1% |
 | merger agreements, recall@64 | 11.0% | 75.6% |
@@ -51,7 +51,7 @@ LegalBench-RAG questions outside both samples, 100 IL-TUR cases from the train s
   searched everything. Given the same filter to the penal codes, the three retrievers are within
   noise of each other on IL-TUR (06-configuration.md, "The law in force").
 
-### Cross-encoder rerank - **rejected**
+### Cross-encoder rerank: **rejected**
 
 `BAAI/bge-reranker-base` over the top 50 fused candidates (`4d06851`), on the dev split
 (`dev-lbrag-docs1.json` → `dev-lbrag-rerank.json`): right document at rank 1 91.3% → 59.3%, char
@@ -59,7 +59,7 @@ recall@8 36.7% → 22.0%, search p50 0.34 s → 3.0 s. It scores passages on wor
 the near-identical clause of the *wrong* contract, undoing the document scoping. Left as an option,
 off.
 
-### Smaller chunks (128 words) - **rejected**
+### Smaller chunks (128 words): **rejected**
 
 Built as its own index version (130,298 chunks) and compared on dev (`dev-lbrag-chunk128.json`):
 char recall@8 36.7% → 31.4%, @64 85.7% → 71.0%, precision@8 1.7% → 2.3%, IL-TUR recall@10 9.7% →
@@ -75,5 +75,5 @@ char recall@8 36.7% → 31.4%, @64 85.7% → 71.0%, precision@8 1.7% → 2.3%, I
 | Long questions (`617c527`) | F10 | `MAX_QUERY_CHARS` 8,000; routing-only calls see at most 1,500 characters of the question. |
 | Evidence fitted by rank (`617c527`) | F9 | The lowest-ranked chunks are dropped whole instead of cutting the middle of the context. |
 
-End-to-end effect: see the end-to-end section of [03 - Baseline](03-baseline.md) and the
+End-to-end effect: see the end-to-end section of [03: Baseline](03-baseline.md) and the
 [hand-over](05-handover.md).

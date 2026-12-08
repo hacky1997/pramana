@@ -17,7 +17,7 @@ request ─► │ guard ─OFF_TOPIC→ refuse                                 
 | Stage | What it does | LLM calls |
 |---|---|---|
 | guard | domain check (legal vs off-topic); unparseable → legal | 1 |
-| policy | answer style, retrieval mode, top-k - deterministic | 0 |
+| policy | answer style, retrieval mode, top-k, deterministic | 0 |
 | route | rules first (short answer / single provision → fast; comparison, several provisions or cases → agent); LLM planner only if rules can't decide | 0–1 |
 | fast path | hybrid retrieval → grader → ≤1 query rewrite → escalate to agent | 1–3 |
 | agent | tool-calling loop: `search_corpus`, `lookup_provision`, `read_chunk`, `web_search` (opt-in), `finish(evidence)` | ≤ MAX_AGENT_STEPS |

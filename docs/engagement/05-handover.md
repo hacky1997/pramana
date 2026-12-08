@@ -1,7 +1,7 @@
-# 05 - Hand-over
+# 05: Hand-over
 
 What the client's team needs to run, change and trust the system after the engagement. Measured
-values are in [03 - Baseline](03-baseline.md) and [04 - Improvements](04-improvements.md); the
+values are in [03: Baseline](03-baseline.md) and [04: Improvements](04-improvements.md); the
 README's results block is generated from `evals/results/` and checked in CI.
 
 ## Runbook
@@ -99,7 +99,7 @@ and tool call with tokens and cost, no prompt text unless `LANGFUSE_CAPTURE_IO=t
 ## Known limits and next steps
 
 1. **Statute identification from facts** stays below the no-retrieval prior at retrieval level
-   (16.5% vs 40.2% recall@10): facts don't use statute wording. Next: a statute-aware step - map facts
+   (16.5% vs 40.2% recall@10): facts don't use statute wording. Next: a statute-aware step, map facts
    to offence elements before retrieving, or train a classifier on IL-TUR's train split (the labels
    are court citations, admissible under AGENTS.md §9).
 2. **Precision** is low by construction (~1,500-character chunks vs ~300-character answers). Smaller

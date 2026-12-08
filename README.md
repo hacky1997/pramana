@@ -1,12 +1,12 @@
 # Agentic Legal RAG
 
-Question answering over a collection of legal documents - contracts, merger agreements, NDAs,
-privacy policies and statutes - with **cited, verified answers**. Simple questions take a cheap retrieval path; comparisons and
+Question answering over a collection of legal documents, contracts, merger agreements, NDAs,
+privacy policies and statutes, with **cited, verified answers**. Simple questions take a cheap retrieval path; comparisons and
 multi-part questions go to a **tool-calling research agent**. Every answer cites its sources, is
 checked against them, and says so when it can't be verified.
 
-In the UI each answer shows the agent's live timeline - which path it took and why, each tool call
-(`search_corpus(...) → 5 results`, `finish(c1, c3)`), and the verification verdict - followed by the
+In the UI each answer shows the agent's live timeline, which path it took and why, each tool call
+(`search_corpus(...) → 5 results`, `finish(c1, c3)`), and the verification verdict, followed by the
 streamed answer with clickable `[n]` citations that open the source passage.
 
 ## Quickstart
@@ -24,15 +24,15 @@ Docker: `docker compose up --build` (indexes on start, data in a volume). Deploy
 
 ## What's inside
 
-- **Hybrid router** - deterministic rules first, LLM planner only when needed ([ADR 0001](docs/adr/0001-hybrid-router.md))
-- **Research agent** - native tool calling: `search_corpus`, `lookup_provision`, `read_chunk`, optional `web_search`, `finish(evidence)`; bounded steps, deduplicated calls, tool output treated as untrusted
-- **Grounded answers** - `[n]` citations to retrieved chunks; deterministic citation check + LLM grounding check, one retry, then an explicit "couldn't verify"
-- **Budgets** - per-request caps on LLM calls, tokens and wall time; every run terminates
-- **Retrieval** - document-type routing, resolution of the document a question names, dense + full-corpus BM25 (SQLite FTS5) fused by RRF, within that document and globally; every chunk stored with its exact character span; versioned indexes with a quality-gated promote
-- **API** - FastAPI, SSE streaming, API-key auth, rate limiting, request IDs, security headers, session memory scoped per caller
-- **UI** - live agent timeline, streamed answers, clickable citations (no build step)
-- **Observability** - JSON logs with request IDs, per-node timings, Prometheus `/metrics` (tokens by provider and model), optional Langfuse traces (per question, LLM call and user; no prompt text by default)
-- **Evaluation** - provenance-checked datasets, retrieval + end-to-end metrics, CI quality gate ([docs/EVAL.md](docs/EVAL.md))
+- **Hybrid router**: deterministic rules first, LLM planner only when needed ([ADR 0001](docs/adr/0001-hybrid-router.md))
+- **Research agent**: native tool calling: `search_corpus`, `lookup_provision`, `read_chunk`, optional `web_search`, `finish(evidence)`; bounded steps, deduplicated calls, tool output treated as untrusted
+- **Grounded answers**: `[n]` citations to retrieved chunks; deterministic citation check + LLM grounding check, one retry, then an explicit "couldn't verify"
+- **Budgets**: per-request caps on LLM calls, tokens and wall time; every run terminates
+- **Retrieval**: document-type routing, resolution of the document a question names, dense + full-corpus BM25 (SQLite FTS5) fused by RRF, within that document and globally; every chunk stored with its exact character span; versioned indexes with a quality-gated promote
+- **API**: FastAPI, SSE streaming, API-key auth, rate limiting, request IDs, security headers, session memory scoped per caller
+- **UI**: live agent timeline, streamed answers, clickable citations (no build step)
+- **Observability**: JSON logs with request IDs, per-node timings, Prometheus `/metrics` (tokens by provider and model), optional Langfuse traces (per question, LLM call and user; no prompt text by default)
+- **Evaluation**: provenance-checked datasets, retrieval + end-to-end metrics, CI quality gate ([docs/EVAL.md](docs/EVAL.md))
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -45,7 +45,7 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if this block is edited by hand.
 
 <!-- results:start -->
-**Real knowledge base - LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, privacy policies + IPC sections; human-annotated answer spans; stratified sample, every source weighted equally. *doc hit* = a top-k chunk is from the document the question names; *recall/precision* = share of gold characters retrieved / share of retrieved characters that are gold)
+**Real knowledge base: LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, privacy policies + IPC sections; human-annotated answer spans; stratified sample, every source weighted equally. *doc hit* = a top-k chunk is from the document the question names; *recall/precision* = share of gold characters retrieved / share of retrieved characters that are gold)
 
 | run | retriever | chunks | doc hit@1 | doc hit@8 | recall@8 | recall@64 | precision@8 | recall@8 by source (NDA / contract / merger / privacy) | p50 search |
 |---|---|---|---|---|---|---|---|---|---|
@@ -63,7 +63,7 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261207-094220-7c22dc6-retrieval-dense-R5-lbrag-sample-dense` | dense | 67789 | 61% | 68% | 30% | 49% | 2.1% | 19% / 35% / 2% / 66% | 0.02s |
 | `20261207-094333-7c22dc6-retrieval-hybrid-R5-lbrag-sample-hybrid` | hybrid | 67789 | 65% | 76% | 28% | 51% | 1.8% | 22% / 30% / 2% / 57% | 0.04s |
 
-**Real knowledge base - statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, retrieved from the whole 814-document knowledge base)
+**Real knowledge base: statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, retrieved from the whole 814-document knowledge base)
 
 | run | retriever | hit@10 | recall@5 | recall@10 | MRR |
 |---|---|---|---|---|---|
@@ -95,7 +95,7 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261207-095540-d1cdcbc-retrieval-scoped-R5-iltur-unfiltered-scoped` | scoped | 0% | 1% | 2% | 0.00 |
 | *most-cited sections, no retrieval* | – | 10% | 29% | 40% | 0.03 |
 
-**Synthetic demo corpus - retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
+**Synthetic demo corpus: retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
 
 | run | embedding model | retriever | chunks | hit@1 | hit@5 | MRR | factual hit@1 | factual hit@5 |
 |---|---|---|---|---|---|---|---|---|
@@ -146,7 +146,7 @@ Each row links to a file in `evals/results/` with the git SHA, dataset hash and 
 
 **Read these numbers with their limits:** the dataset is 44 *deterministically derived* items
 (section lookups and case→provisions facts). It says nothing about reasoning or comparison
-quality - that needs human-annotated questions (`python -m evals.annotate`).
+quality, that needs human-annotated questions (`python -m evals.annotate`).
 The only full-system run so far is of the **previous** architecture (LegalBERT, fixed workflow);
 the end-to-end run of the current agent is pending (Groq free-tier daily token limit):
 `uv run python -m evals.run --mode full --sleep 1 && uv run python -m evals.report`.

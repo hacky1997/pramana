@@ -3,13 +3,13 @@ ACORD (Atticus Clause Retrieval Dataset) as a clause library and its attorney-wr
 
     uv run python -m evals.external.acord      # download (3 MB), verify, build the library + datasets
 
-Source: huggingface.co/datasets/theatticusproject/acord (Wang et al., ACL 2025; CC BY 4.0 - attribute
+Source: huggingface.co/datasets/theatticusproject/acord (Wang et al., ACL 2025; CC BY 4.0, attribute
 "The Atticus Project"). 114 queries written by attorneys for real drafting searches ("a mutual
 limitation of liability that excludes indemnity …") over 3,931 clauses from SEC EDGAR contracts and
 Fortune-500 terms of service, with 126,659 query-clause pairs rated 1-5 stars by attorneys, disputes
 reconciled by a panel (the card says "over 126,662"; the files hold 126,659).
 
-Ground truth (AGENTS.md §9): attorney ratings - human annotation. Splits are ACORD's own: train +
+Ground truth (AGENTS.md §9): attorney ratings, human annotation. Splits are ACORD's own: train +
 valid (57 queries) are our dev split, test (57) the evaluation sample.
 
 The library is its own index (CORPUS_DIR=data/clauses, profile evals/profiles/clauses.env): a

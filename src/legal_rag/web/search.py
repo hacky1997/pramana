@@ -260,7 +260,7 @@ def _html_to_text(html: str) -> str:
 
 
 def web_search(query: str, config: Settings) -> tuple[list[RetrievedChunk], str | None]:
-    """Return (chunks, error). Chunks carry score 0 - the caller scores them.
+    """Return (chunks, error). Chunks carry score 0, the caller scores them.
 
     The whole search, fetches included, ends by WEB_SEARCH_TOTAL_TIMEOUT or the run's own
     deadline, whichever comes first.

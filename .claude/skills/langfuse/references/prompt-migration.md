@@ -5,11 +5,11 @@ description: Migrate hardcoded prompts to Langfuse for version control and deplo
 
 # Langfuse Prompt Migration
 
-Migrate hardcoded prompts into Langfuse-managed prompts. The API mechanics (`create_prompt`, `get_prompt`, `.compile()`, linking to traces) are in the docs - fetch them at execution time.
+Migrate hardcoded prompts into Langfuse-managed prompts. The API mechanics (`create_prompt`, `get_prompt`, `.compile()`, linking to traces) are in the docs, fetch them at execution time.
 
 ## Prerequisites
 
-Verify credentials exist - check presence only, never print the secret key (its value would land in the agent's context and transcripts):
+Verify credentials exist, check presence only, never print the secret key (its value would land in the agent's context and transcripts):
 
 ```bash
 [ -n "$LANGFUSE_PUBLIC_KEY" ] && echo "public key: set" || echo "public key: missing"
@@ -38,9 +38,9 @@ Prompts typically live in OpenAI message arrays, Anthropic system arguments, Lan
 
 ## 2. Convert templating and decide structure
 
-**Variable syntax:** Langfuse substitutes only double-brace `{{var}}`. Convert every single-brace form during upload - `{var}`, `${var}`, f-string `{var}`, `.format(var=...)`, and string concatenation all become `{{var}}`. Uploading `{var}` will silently fail to substitute.
+**Variable syntax:** Langfuse substitutes only double-brace `{{var}}`. Convert every single-brace form during upload: `{var}`, `${var}`, f-string `{var}`, `.format(var=...)`, and string concatenation all become `{{var}}`. Uploading `{var}` will silently fail to substitute.
 
-**Complex templates:** Langfuse has no conditionals, loops, or filters. If the code uses them (e.g. Jinja `{% if %}`/`{% for %}`), either pre-compute the value in code and pass a plain `{{variable}}` (recommended), or store the raw template and compile client-side - which loses Playground preview and UI experiments. See https://langfuse.com/docs/prompt-management/features/variables and the [external templating FAQ](https://langfuse.com/faq/all/using-external-templating-libraries).
+**Complex templates:** Langfuse has no conditionals, loops, or filters. If the code uses them (e.g. Jinja `{% if %}`/`{% for %}`), either pre-compute the value in code and pass a plain `{{variable}}` (recommended), or store the raw template and compile client-side, which loses Playground preview and UI experiments. See https://langfuse.com/docs/prompt-management/features/variables and the [external templating FAQ](https://langfuse.com/faq/all/using-external-templating-libraries).
 
 **What to make a variable vs. keep hardcoded:**
 
@@ -63,7 +63,7 @@ Ask only when a materially different design choice would change behavior, requir
 
 Then:
 
-- Create the prompts (label migrated prompts `production` - they're already live) and refactor call sites to fetch each prompt from Langfuse and compile its variables in. The SDK calls differ across Python and JS/TS - fetch the current docs: https://langfuse.com/docs/prompt-management/get-started
+- Create the prompts (label migrated prompts `production`, they're already live) and refactor call sites to fetch each prompt from Langfuse and compile its variables in. The SDK calls differ across Python and JS/TS, fetch the current docs: https://langfuse.com/docs/prompt-management/get-started
 - Fetch by the `production` label
 - If the codebase already has Langfuse tracing (decorators, an instrumented client, or manual spans), link prompts so you can see which version produced each response. See https://langfuse.com/docs/prompt-management/features/link-to-traces
 

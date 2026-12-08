@@ -5,7 +5,7 @@ reasoning, comparison and multi-hop questions).
     uv run python -m evals.annotate --annotator SN
 
 For each question you type, it shows candidate chunks (hybrid retrieval, so you
-see what the system sees - but YOU decide relevance). You then paste a short
+see what the system sees, but YOU decide relevance). You then paste a short
 verbatim quote from each relevant chunk, and list the key points a correct
 answer must contain. Rows are appended to evals/datasets/human.jsonl.
 
@@ -116,7 +116,7 @@ def main() -> None:  # pragma: no cover - interactive
                         print(f"  ✗ {err}")
                     passages.append(GoldPassage(source=str(chunk.metadata.get("source")), quotes=[quote]))
             if not passages:
-                print("no gold passages - item skipped")
+                print("no gold passages, item skipped")
                 continue
 
         match = _ask("Need ALL passages (multi-hop) or ANY one? all/any", "all" if len(passages) > 1 else "any")

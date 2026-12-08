@@ -1,4 +1,4 @@
-# 06 - Configuration: every setting, where its value comes from
+# 06: Configuration: every setting, where its value comes from
 
 A number in a report describes a *configuration*. This page records, for every setting that can
 change an answer, whether its value was **validated** by a measurement on real data, or
@@ -10,8 +10,8 @@ records all behaviour settings and their hash.
 
 The first end-to-end attempts silently ran with a developer's `.env` (`MAX_REWRITE_LOOPS=2`; the
 default and `.env.example` say 1): the numbers described a configuration no one cloning the
-repository gets. And most of the settings that decide what a user sees - how many LLM calls and
-seconds a question may use, how much evidence reaches the model - were inherited from a prototype
+repository gets. And most of the settings that decide what a user sees, how many LLM calls and
+seconds a question may use, how much evidence reaches the model, were inherited from a prototype
 tuned on 19 synthetic files. This page is the inventory; the sections below are the experiments.
 
 ## Decision rule (written before the experiments)
@@ -42,29 +42,29 @@ Agent and LLM settings follow the same rule on a dev sample end to end (next sec
 | `rerank_model` | none | validated (dev): reranker worse | `dev/dev-lbrag-rerank.json` |
 | `chunk_size` | 256 words | validated (dev): 128 worse | `dev/dev-lbrag-chunk128.json` |
 | `chunking_strategy` | recursive | inherited | - |
-| `chunk_overlap` | 32 | inherited - testing (reindex) | below |
-| `embedding_model` | bge-small-en-v1.5 | inherited (decided on the synthetic corpus) - testing (reindex) | below |
+| `chunk_overlap` | 32 | inherited, testing (reindex) | below |
+| `embedding_model` | bge-small-en-v1.5 | inherited (decided on the synthetic corpus), testing (reindex) | below |
 | `fusion_k` | 60 | validated (dev): 10 and 30 worse, 120 no clear difference | `dev/cfg-*-fusion_k-*.json` |
 | `resolve_pool` | 20 | validated (dev): 5, 10, 40 no clear difference | `dev/cfg-*-resolve_pool-*.json` |
 | `doc_head_chars` | 1500 | validated (dev): 500, 3000 no clear difference | `dev/cfg-*-doc_head_chars-*.json` |
 | `lexical_max_terms` | 48 | validated (dev): 16 worse, 32 and 96 no clear difference | `dev/cfg-*-lexical_max_terms-*.json` |
 | `route_doc_types` | on | validated (dev): off is worse (IL-TUR recall@10 −5.5 points) | `dev/cfg-*-route_doc_types-*.json` |
 | `doc_types` (statutes) | by Act family: `penal_code` (IPC, BNS), `procedure_code` (BNSS), `evidence_code` (BSA) | chosen from a measured failure (below); dev: LegalBench-RAG no clear difference | `dev/acts-*.json`, `*R3-*` … `*R5-*` |
-| `top_k`, `agent_search_k` | 5 | inherited - end to end | next section |
-| `run_max_llm_calls` | 24 | inherited - end to end | 66% of the prototype's answers stopped at it (03-baseline.md) |
-| `run_timeout_s` | 90 | inherited - end to end | |
-| `max_agent_steps` | 6 | inherited - end to end | |
-| `max_rewrite_loops` | 1 | inherited - end to end | |
-| `verify_answers` | on | inherited - end to end | |
-| `max_context_chars` | 12000 | inherited - end to end | |
-| `max_new_tokens`, `agent_turn_max_tokens` | 512 | inherited - end to end | |
-| `agent_full_rounds`, `agent_digest_chars` | 1, 160 | chosen by hand - end to end | |
-| `control_query_chars` | 1500 | chosen by hand - end to end | |
+| `top_k`, `agent_search_k` | 5 | inherited, end to end | next section |
+| `run_max_llm_calls` | 24 | inherited, end to end | 66% of the prototype's answers stopped at it (03-baseline.md) |
+| `run_timeout_s` | 90 | inherited, end to end | |
+| `max_agent_steps` | 6 | inherited, end to end | |
+| `max_rewrite_loops` | 1 | inherited, end to end | |
+| `verify_answers` | on | inherited, end to end | |
+| `max_context_chars` | 12000 | inherited, end to end | |
+| `max_new_tokens`, `agent_turn_max_tokens` | 512 | inherited, end to end | |
+| `agent_full_rounds`, `agent_digest_chars` | 1, 160 | chosen by hand, end to end | |
+| `control_query_chars` | 1500 | chosen by hand, end to end | |
 | `temperature` | 0 | inherited (deterministic answers; not tuned) | - |
 
 ## Retrieval experiments (dev)
 
-Reference: the current configuration (`--profile evals/profiles/kb.env`), run twice - identical on
+Reference: the current configuration (`--profile evals/profiles/kb.env`), run twice, identical on
 all 250 dev questions (retrieval is deterministic at these depths). Each tested value is one setting
 on top of it (`--set FUSION_K=10`; every result records its full configuration and hash).
 `python -m evals.compare --decide evals/results/dev` applies the rule above; no tested value was
@@ -83,7 +83,7 @@ adopted:
 
 Points; bold = interval excludes zero. The defaults hold: the tested alternatives are no better, and
 several are worse. Found while preparing the sweep: `doc_head_chars` had no effect on an existing
-index at all (the stored heads were never rebuilt) - fixed before measuring it.
+index at all (the stored heads were never rebuilt), fixed before measuring it.
 
 ### Measurement noise found on the way
 
@@ -100,7 +100,7 @@ The BNS, BNSS and BSA (1,059 sections, 01-discovery.md) joined the knowledge bas
 
 | Run | Statute types | IL-TUR filter | LegalBench-RAG (scoped) | IL-TUR, scoped |
 |---|---|---|---|---|
-| R2 (`*R2-*`) - before the new Acts | `statute` (IPC only) | none | 0.507 | 0.165 |
+| R2 (`*R2-*`), before the new Acts | `statute` (IPC only) | none | 0.507 | 0.165 |
 | R3 (`*R3-*`) | one type per Act folder | none | 0.508 | 0.020 |
 | R4 (`*R4-*`) | all `statute` | none | 0.508 | 0.020 |
 | R5 (`*R5-*`) | by Act family | none | 0.508 | 0.020 |
@@ -116,7 +116,7 @@ The BNS, BNSS and BSA (1,059 sections, 01-discovery.md) joined the knowledge bas
   `recall_eq@10` with the filter is 0.096 against 0.097 before the new Acts (`dev/acts-iltur-penal.json`,
   `dev/cfg-iltur-base.json`): the same provisions are found, about half of them as the BNS section.
 * **Without a filter, offence questions fail** (0.020): the type router does not pick `penal_code`
-  from case facts. The filter has to come from the caller - for the agent, its search tool
+  from case facts. The filter has to come from the caller, for the agent, its search tool
   (end-to-end runs, next).
 
 With the filter, the three retrievers are within noise of each other on IL-TUR

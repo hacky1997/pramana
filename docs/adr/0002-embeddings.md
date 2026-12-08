@@ -1,4 +1,4 @@
-# ADR 0002 - Embeddings: BGE-small instead of LegalBERT
+# ADR 0002: Embeddings: BGE-small instead of LegalBERT
 
 **Status:** accepted · 2026-12-01
 
@@ -8,7 +8,7 @@ model; it was never trained to put questions and their answering passages close 
 
 ## Measurements
 Dataset: `evals/datasets/derived.jsonl` (44 derived items; the 24 case→provisions facts are the
-discriminating subset - the 20 section lookups saturate). All runs at the same corpus (176 chunks).
+discriminating subset, the 20 section lookups saturate). All runs at the same corpus (176 chunks).
 
 | run (file in `evals/results/`) | factual hit@1 | factual hit@5 | hit@5 | MRR |
 |---|---|---|---|---|

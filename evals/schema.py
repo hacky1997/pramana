@@ -4,9 +4,9 @@ Evaluation dataset schema.
 Ground truth rules (enforced here, not by convention):
   * every row carries ``source``, ``source_id`` and ``annotation_provenance``;
   * provenance is either ``derived:<rule>`` (deterministic extraction from the
-    corpus) or ``human:<annotator>`` - LLM-written labels are rejected;
+    corpus) or ``human:<annotator>``: LLM-written labels are rejected;
   * relevance is defined by *quotes* that must appear in a retrieved chunk, so
-    labels survive re-chunking and re-embedding (chunk ids do not) - or, for
+    labels survive re-chunking and re-embedding (chunk ids do not), or, for
     external datasets labelled at document level (IL-TUR statute identification),
     by the source document itself (``match="document"``), or for datasets labelled with
     character spans (LegalBench-RAG) by those spans (``match="span"``): a chunk is relevant
@@ -86,7 +86,7 @@ class EvalItem(BaseModel):
     # Reporting group (e.g. "legalbench/cuad"): results are broken down, and macro-averaged, by it.
     group: str | None = None
     # Graded benchmarks (ACORD): documents rated and found irrelevant. With the graded gold passages
-    # they are the judged set - the official metrics rank judged documents only.
+    # they are the judged set, the official metrics rank judged documents only.
     judged_irrelevant: list[str] = Field(default_factory=list)
 
     @field_validator("annotation_provenance")

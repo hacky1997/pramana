@@ -4,12 +4,12 @@ identification task restated in them.
 
     uv run python -m evals.external.new_criminal_laws
 
-Sources - downloaded by hand (India Code's CDN refuses scripted clients) into data/external/bns/,
+Sources: downloaded by hand (India Code's CDN refuses scripted clients) into data/external/bns/,
 checked here by sha256; nothing from them is committed:
 
-* BNS, Act 45 of 2023 - India Code, consolidated text "as on the 6th October, 2025".
-* BNSS, Act 46 of 2023 - Gazette of India Extraordinary, 25 December 2023 (CG-DL-E-25122023-250884).
-* BSA, Act 47 of 2023 - Gazette of India Extraordinary, 25 December 2023 (CG-DL-E-25122023-250882).
+* BNS, Act 45 of 2023: India Code, consolidated text "as on the 6th October, 2025".
+* BNSS, Act 46 of 2023: Gazette of India Extraordinary, 25 December 2023 (CG-DL-E-25122023-250884).
+* BSA, Act 47 of 2023: Gazette of India Extraordinary, 25 December 2023 (CG-DL-E-25122023-250882).
 * IPC -> BNS correspondence table: "Correspondence table and comparison summary of the BNS to the
   IPC", A. K. Yadav, IPS, Director, Central Academy for Police Training, Bhopal (BPR&D); the copy
   hosted by Kerala Prisons. Written by a person, not an LLM (AGENTS.md §9).
@@ -82,7 +82,7 @@ def _checked(role: str, raw: Path = RAW) -> Path:
     name, sha = FILES[role]
     path = raw / name
     if not path.is_file():
-        raise SystemExit(f"missing {path} - see the module docstring for the source")
+        raise SystemExit(f"missing {path}, see the module docstring for the source")
     if (got := hashlib.sha256(path.read_bytes()).hexdigest()) != sha:
         raise SystemExit(f"{path}: sha256 {got} is not the verified file {sha}")
     return path
@@ -121,7 +121,7 @@ def _split(lines: list[tuple[str, Any]]) -> list[tuple[int, list[tuple[str, Any]
     heading = False
     for line in lines:
         n = len(sections) + 1
-        if re.match(rf"{n}\.\s*[-–-]*\s*[(“\"A-Z]", line[0]):
+        if re.match(rf"{n}\.\s*[\u2014–-]*\s*[(“\"A-Z]", line[0]):
             sections.append((n, [line]))
             heading = False
         elif re.fullmatch(r"(CHAPTER|PART) [IVXL]+", line[0]):
@@ -141,7 +141,7 @@ def bns_sections(path: Path) -> list[Section]:
     out = []
     for n, lines in _split(body):
         text = "\n".join(t for t, _ in lines)
-        head = re.match(rf"{n}\.\s*[-–-]*\s*(.+?)\.?\s*[-–]{{1,2}}", text, re.S)
+        head = re.match(rf"{n}\.\s*[\u2014–-]*\s*(.+?)\.?\s*[\u2014–]{{1,2}}", text, re.S)
         out.append(Section(n, " ".join(head.group(1).split()) if head else "", text))
     return out
 
@@ -270,7 +270,7 @@ def install(kb: Path = KB, raw: Path = RAW) -> dict[str, int]:
             raise SystemExit(f"{path}: parsed {len(sections)} sections, the Act has {SECTIONS[role]}")
         (kb / role).mkdir(parents=True, exist_ok=True)
         for s in sections:
-            title = f" - {s.title}" if s.title else ""
+            title = f" \u2014 {s.title}" if s.title else ""
             text = f"Section {s.number} of {NAMES[role]}{title}\n\n{s.text}\n"
             (kb / role / f"Section_{s.number}.txt").write_text(text, encoding="utf-8")
         counts[role] = len(sections)

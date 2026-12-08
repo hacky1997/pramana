@@ -12,7 +12,7 @@ character spans that answer it.
 Ground truth (AGENTS.md §9): the spans are the source datasets' human annotations (CUAD and MAUD
 lawyer labels, ContractNLI evidence spans, PrivacyQA crowd relevance), mapped to offsets
 deterministically by the benchmark's authors. An LLM wrote only the document titles in the
-question prefix - phrasing, not a label. Every span is re-checked here against the text.
+question prefix: phrasing, not a label. Every span is re-checked here against the text.
 
 Nothing from the archive is committed (each source dataset has its own terms): the corpus goes to
 data/kb/legalbench/<source>/, the full question set to evals/datasets/external/. Committed: the
@@ -80,7 +80,7 @@ def fetch(raw: Path = RAW) -> Path:
     size, digest = archive.stat().st_size, _sha256(archive)
     if (size, digest) != (ARCHIVE_BYTES, ARCHIVE_SHA256):
         raise SystemExit(
-            f"{archive}: {size} bytes, sha256 {digest} - not the verified archive "
+            f"{archive}: {size} bytes, sha256 {digest}, not the verified archive "
             f"({ARCHIVE_BYTES} bytes, {ARCHIVE_SHA256}). Delete it to download again, or update the "
             "pinned checksum deliberately (results on different data are not comparable)."
         )

@@ -126,7 +126,7 @@ class ProvisionIndex:
     """Chunks that cite a provision ("Section 420", "Article 21").
 
     With the lexical index (retrieval/lexical.py): a full-text query for the provision's words,
-    then the exact citation pattern on those candidates - no corpus held in memory. Without one
+    then the exact citation pattern on those candidates, no corpus held in memory. Without one
     (an in-memory test index): a scan of every chunk, which is fine for a few hundred chunks.
     """
 

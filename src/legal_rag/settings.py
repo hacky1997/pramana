@@ -1,5 +1,5 @@
 """
-Typed application settings - the single source of configuration.
+Typed application settings, the single source of configuration.
 
 Precedence: process environment > .env file > defaults below. Field names map
 to upper-case environment variables (``groq_api_key`` ← ``GROQ_API_KEY``).
@@ -138,7 +138,7 @@ class Settings(BaseSettings):
     llm_fallback_cooldown_s: float = Field(60.0, ge=0.0, le=3600.0)
     # Client-side request pacing per provider (requests/minute); None = no pacing.
     # DECISION: Gemini's free tier returned 429s within a few questions at unpaced speed;
-    # 10/min is conservative - check the real per-model limit in Google AI Studio.
+    # 10/min is conservative, check the real per-model limit in Google AI Studio.
     cerebras_rpm: int | None = None
     gemini_rpm: int | None = 10
     mistral_rpm: int | None = None
@@ -175,16 +175,16 @@ class Settings(BaseSettings):
     route_doc_types: bool = True
     # Route to one document type only when its centroid is this much closer (cosine) than the next.
     # DECISION: 0.03 = the smallest margin with no wrong route on the dev split (250 questions held
-    # out from every eval sample; 2 wrong at 0.02, 12 at 0.01) - a wrong route loses the answer.
+    # out from every eval sample; 2 wrong at 0.02, 12 at 0.01), a wrong route loses the answer.
     doc_route_margin: float = Field(0.03, ge=0.0, le=1.0)
-    # Documents searched within, per question. DECISION: 1, measured on the dev split - char recall@8
+    # Documents searched within, per question. DECISION: 1, measured on the dev split, char recall@8
     # 0.367 (1) vs 0.293 (3) vs 0.225 (5) vs 0.132 (0); document hit@8 0.933 / 0.947 / 0.933 / 0.813.
     scope_docs: int = Field(1, ge=0, le=20)
     resolve_pool: int = Field(20, ge=1, le=200)  # candidates per list when resolving documents
     # RRF constant from the original paper (Cormack et al., 2009), not a tuned knob.
     fusion_k: int = Field(60, ge=1, le=1000)
     # Optional cross-encoder rerank of the fused candidates (e.g. BAAI/bge-reranker-base). DECISION:
-    # off. Measured on the dev split it made retrieval worse - right document at rank 1 0.913 ->
+    # off. Measured on the dev split it made retrieval worse, right document at rank 1 0.913 ->
     # 0.593, char recall@8 0.367 -> 0.220, search p50 0.34 s -> 3.0 s (evals/results/dev/
     # dev-lbrag-rerank.json vs dev-lbrag-docs1.json): it ranks near-identical clauses of the wrong
     # contract up, undoing the document scoping.
@@ -297,7 +297,7 @@ class Settings(BaseSettings):
     ingest_job_history: int = Field(200, ge=1, le=100_000)  # finished jobs kept for GET /admin/jobs
     # How long an upload job waits for another writer (a CLI ingest or build) before failing.
     ingest_lock_wait_s: float = Field(120.0, ge=0.0, le=3600.0)
-    # DECISION: in-memory token bucket - correct for one instance; use Redis if you scale out.
+    # DECISION: in-memory token bucket, correct for one instance; use Redis if you scale out.
     rate_limit_per_min: int = Field(20, ge=1)
     rate_limit_burst: int = Field(5, ge=1)
     cors_origins: str = ""  # comma-separated; empty = same-origin only

@@ -6,7 +6,7 @@ IL-TUR Legal Statute Identification (LSI) as a retrieval benchmark.
 
 Source: Exploration-Lab/IL-TUR, config "lsi" (Joshi et al., ACL 2024), licence CC BY-NC-SA 4.0.
 Documents: the 100 Indian Penal Code sections of the task. Queries: case facts from judgments.
-Labels: the sections each judgment cites - written by the court, not by an LLM.
+Labels: the sections each judgment cites, written by the court, not by an LLM.
 
 The data is NOT committed (licence): statutes go to the knowledge base (data/kb/ipc/, next to the
 LegalBench-RAG documents), the sampled items to evals/datasets/external/iltur_lsi_test.jsonl. Only
@@ -63,20 +63,20 @@ def build(n: int) -> list[EvalItem]:
         # says the Code is repealed: the knowledge base holds the law now in force next to it
         # (evals.external.new_criminal_laws), and the IPC still governs offences before 1 July 2024.
         text = (f"{sid} of the Indian Penal Code (repealed by the Bharatiya Nyaya Sanhita, 2023, from 1 July 2024)"
-                f" - {title}\n\n" + "\n".join(body))  # fmt: skip
+                f" \u2014 {title}\n\n" + "\n".join(body))  # fmt: skip
         (CORPUS / statute_file(sid)).parent.mkdir(parents=True, exist_ok=True)
         (CORPUS / statute_file(sid)).write_text(text + "\n", encoding="utf-8")
 
     test = _read("test")
     names: list[str] = json.loads(test.schema.metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
     if names != statutes.column("id").to_pylist():  # also guarantees label order = statute order
-        raise SystemExit("IL-TUR label names no longer match the statute list - check the dataset version")
+        raise SystemExit("IL-TUR label names no longer match the statute list, check the dataset version")
 
     if IDS.exists():  # reproduce the committed sample
         wanted = [ln.strip() for ln in IDS.read_text(encoding="utf-8").splitlines() if ln.strip()]
     else:
         wanted = sorted(
-            random.Random(SEED).sample(  # noqa: S311 - reproducible sampling, not security
+            random.Random(SEED).sample(  # noqa: S311, reproducible sampling, not security
                 test.column("id").to_pylist(), n
             )
         )

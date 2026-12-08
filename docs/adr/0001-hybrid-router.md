@@ -1,4 +1,4 @@
-# ADR 0001 - Hybrid router: deterministic fast path + tool-calling agent
+# ADR 0001: Hybrid router: deterministic fast path + tool-calling agent
 
 **Status:** accepted · 2026-12-01
 
@@ -25,4 +25,4 @@ that a single retrieval pass doesn't do.
 - Behaviour of the agent depends on the model's tool-use quality; the default model was chosen
   because it emits valid tool calls and short control tokens without hidden reasoning (see the
   DECISION comment in `settings.py`).
-- Measured effects are recorded in `evals/results/` - no claims here without a results file.
+- Measured effects are recorded in `evals/results/`, no claims here without a results file.

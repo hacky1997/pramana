@@ -1,12 +1,12 @@
 """
 Pluggable LLM backends.
 
-  * GroqProvider      - hosted API (default when GROQ_API_KEY is set).
-  * OpenAICompatProvider - any OpenAI-compatible API (Cerebras, Gemini, Mistral, OpenAI).
-  * LocalQwenProvider - local Hugging Face checkpoint (offline, slow on CPU).
-  * MockProvider      - deterministic stand-in so the app boots and tests run
+  * GroqProvider: hosted API (default when GROQ_API_KEY is set).
+  * OpenAICompatProvider, any OpenAI-compatible API (Cerebras, Gemini, Mistral, OpenAI).
+  * LocalQwenProvider, local Hugging Face checkpoint (offline, slow on CPU).
+  * MockProvider: deterministic stand-in so the app boots and tests run
                         without credentials. Its answers are always labelled.
-  * FallbackProvider  - tries LLM_FALLBACK_PROVIDERS in order when one fails.
+  * FallbackProvider: tries LLM_FALLBACK_PROVIDERS in order when one fails.
 
 Hosted APIs share one set of guardrails (``_HostedChatAPI``): attempts bounded by the
 run's deadline, transient-only retries, and optional parameters dropped if a model
@@ -40,7 +40,7 @@ Message = tuple[str, str]
 T = TypeVar("T")
 ChatMessage = dict[str, Any]
 
-MOCK_PREFIX = "[MOCK LLM - no GROQ_API_KEY or local model configured]"
+MOCK_PREFIX = "[MOCK LLM, no GROQ_API_KEY or local model configured]"
 
 
 class LLMError(RuntimeError):
@@ -48,7 +48,7 @@ class LLMError(RuntimeError):
 
     ``transient``: an outage, timeout or rate limit, where another provider may succeed
     (``FallbackProvider`` then rests the failing one for a while).
-    ``unavailable``: the account cannot use the provider at all - bad key, no credit, no access
+    ``unavailable``: the account cannot use the provider at all, bad key, no credit, no access
     (HTTP 401/402/403). Retrying won't help and every call would fail the same way, so the
     fallback chain rests it too."""
 
@@ -802,7 +802,7 @@ def _build_primary(config: Settings) -> LLMProvider:
         return _build_named("groq", config)
     if config.local_qwen_model_dir.expanduser().exists():
         return _build_named("local", config)
-    logger.warning("No GROQ_API_KEY and no local model found - using MOCK LLM provider.")
+    logger.warning("No GROQ_API_KEY and no local model found, using MOCK LLM provider.")
     return MockProvider()
 
 

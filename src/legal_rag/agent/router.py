@@ -1,8 +1,8 @@
 """
 Routing: deterministic rules first, the LLM planner only for what rules can't decide.
 
-fast  - one retrieval answers it: short-answer requests, a single provision or case.
-agent - several lookups needed: comparisons, multiple provisions/cases, multi-step.
+fast: one retrieval answers it: short-answer requests, a single provision or case.
+agent: several lookups needed: comparisons, multiple provisions/cases, multi-step.
 """
 
 from __future__ import annotations

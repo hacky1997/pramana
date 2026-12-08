@@ -16,7 +16,7 @@ curl localhost:8080/ready
 Put it behind HTTPS (Caddy/Traefik, or the platform's TLS). `docker compose up --build`
 does this shape locally: nginx in front (`deploy/nginx/default.conf.template`), the app
 reachable only through it. Without `GROQ_API_KEY` it still
-starts, answering with the clearly labelled mock LLM - useful for smoke tests, not for users.
+starts, answering with the clearly labelled mock LLM, useful for smoke tests, not for users.
 
 ## Behind a reverse proxy
 

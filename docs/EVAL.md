@@ -8,7 +8,7 @@ settings used. The README results table is generated from them (`python -m evals
 
 - Every row has `source`, `source_id` and `annotation_provenance`.
 - Provenance is `derived:<rule>` (deterministic extraction from the corpus) or
-  `human:<annotator>`. **LLM-written labels are rejected** - an LLM judging against labels an
+  `human:<annotator>`. **LLM-written labels are rejected**, an LLM judging against labels an
   LLM wrote measures agreement, not correctness.
 - Relevance = a verbatim quote appearing in a retrieved chunk *from the right file*, so labels
   survive re-chunking and re-embedding (chunk ids don't).
@@ -34,7 +34,7 @@ easy for retrieval (they saturate). The case-provision facts are the discriminat
   `answer_coverage` (gold provision numbers / statute names present in the answer, word-boundary
   matched), `verified` (answer passed citation + grounding checks, or said "not found"),
   `answered`, refusal correctness, LLM calls, tokens, p50/p95 latency.
-- `verified` uses an LLM grounding check - it is a **judge metric**, not accuracy.
+- `verified` uses an LLM grounding check, it is a **judge metric**, not accuracy.
 
 ## Commands
 

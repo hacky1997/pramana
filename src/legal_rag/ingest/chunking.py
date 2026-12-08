@@ -1,16 +1,16 @@
 """
-ingest/chunking.py - Six distinct text chunking strategies for legal documents.
+ingest/chunking.py: Six distinct text chunking strategies for legal documents.
 
 No LangChain. Each strategy exposes a uniform callable:
     chunk(text: str, chunk_size: int, chunk_overlap: int) -> List[str]
 
 Strategies:
-    fixed         - word-count sliding window
-    recursive     - hierarchical separator-based splitting
-    sentence      - NLTK sentence tokenisation with word-count grouping
-    semantic      - cosine-similarity-based sentence merging (TF-IDF fallback)
-    page_aware    - paragraph/page boundary aware splitting
-    llm_boundary  - heuristic detection of section/article/clause boundaries
+    fixed: word-count sliding window
+    recursive: hierarchical separator-based splitting
+    sentence: NLTK sentence tokenisation with word-count grouping
+    semantic: cosine-similarity-based sentence merging (TF-IDF fallback)
+    page_aware: paragraph/page boundary aware splitting
+    llm_boundary: heuristic detection of section/article/clause boundaries
 
 Usage:
     from legal_rag.ingest.chunking import get_chunker
@@ -45,7 +45,7 @@ def preserve_legal_structure(text: str) -> str:
 
     Only lines that *start* with a heading word (SECTION 3: ..., CHAPTER IV,
     CASE 2: ..., **Case Name:** ...) are affected, and the text itself is never
-    changed. Inline references ("under Section 420 of the IPC") are left alone -
+    changed. Inline references ("under Section 420 of the IPC") are left alone:
     splitting there would cut sentences in half.
     """
     if not text or not text.strip():
@@ -498,8 +498,8 @@ def align_chunks(text: str, chunks: list[str]) -> list[tuple[int, int] | None]:
 
     Every strategy keeps the source's words, in order, and only changes the whitespace between
     them (heading breaks, space-joined merges, overlap). So a chunk is located by its word
-    sequence, and ``text[start:end]`` is the verbatim source passage - original line breaks
-    included - that a citation can point to. Chunks advance through the text; with overlap the
+    sequence, and ``text[start:end]`` is the verbatim source passage, original line breaks
+    included, that a citation can point to. Chunks advance through the text; with overlap the
     next chunk starts inside the previous one, so the search resumes just after the previous
     chunk's start. A chunk whose words were altered (a mid-word character split of a run with no
     whitespace) gets None and is indexed as before, without offsets.

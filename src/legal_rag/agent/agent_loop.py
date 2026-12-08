@@ -48,7 +48,7 @@ _BLOCK_HEAD_RE = re.compile(r"^\[(c\d+)\] .*$", re.MULTILINE)
 
 
 def _digest_tool_result(content: str, body_chars: int) -> str:
-    """A tool result reduced to its chunk headers and the first ``body_chars`` of each chunk -
+    """A tool result reduced to its chunk headers and the first ``body_chars`` of each chunk:
     enough to cite it (the id) or reopen it (read_chunk), not the full text again."""
     heads = list(_BLOCK_HEAD_RE.finditer(content))
     if not heads:
@@ -58,13 +58,13 @@ def _digest_tool_result(content: str, body_chars: int) -> str:
         end = heads[i + 1].start() if i + 1 < len(heads) else len(content)
         body = " ".join(content[m.end() : end].replace("</tool_result>", "").split())
         out.append(f"{m.group(0)}\n{body[:body_chars]}{' …' if len(body) > body_chars else ''}")
-    return wrap_untrusted("(earlier result, shortened - read_chunk reopens a chunk)\n" + "\n\n".join(out))
+    return wrap_untrusted("(earlier result, shortened; read_chunk reopens a chunk)\n" + "\n\n".join(out))
 
 
 def compact_history(messages: list[dict[str, Any]], *, keep_rounds: int, body_chars: int) -> list[dict[str, Any]]:
     """What the model is sent: the full system and user messages and the last ``keep_rounds`` tool
     rounds; every earlier tool result shortened to a digest (review finding F1: re-sending every
-    result on every turn grew the prompt quadratically - 31k tokens per question on real data).
+    result on every turn grew the prompt quadratically: 31k tokens per question on real data).
     The full history stays in the state, for the answer step and the trace."""
     rounds = [i for i, m in enumerate(messages) if m.get("role") == "assistant" and m.get("tool_calls")]
     if len(rounds) <= keep_rounds:

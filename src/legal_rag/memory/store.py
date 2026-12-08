@@ -20,7 +20,7 @@ def _tokenize(text: str) -> set[str]:
 
 # Fallback only: follow-ups are normally rewritten by the LLM (agent "contextualize" node).
 # Words that point back at an earlier turn, matched as whole words ("it" must not match
-# "limitation" or "suit"). DECISION: length alone is not a signal - "What does Section 302
+# "limitation" or "suit"). DECISION: length alone is not a signal: "What does Section 302
 # IPC say?" is short and self-contained; attaching the previous question to it only adds noise
 # to retrieval when the user changes topic. A follow-up must refer back explicitly.
 _FOLLOW_UP_RE = re.compile(
@@ -334,7 +334,7 @@ class MemoryManager:
                 self.add_fact(fact)
                 return {
                     "type": "remember",
-                    "message": "Got it - I’ll remember that.",
+                    "message": "Got it: I’ll remember that.",
                 }
 
         forget_match = re.search(r"(?i)\bforget that\b[:\s]*(.+)", text)
@@ -344,7 +344,7 @@ class MemoryManager:
                 self.delete_fact_like(fact)
                 return {
                     "type": "forget",
-                    "message": "Done - I’ll forget that.",
+                    "message": "Done: I’ll forget that.",
                 }
 
         return None

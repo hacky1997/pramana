@@ -50,7 +50,7 @@ class LLMCaller:
             return LLMResult(generate_answer(messages, max_tokens, self.temperature, task=template))
         except (LLMError, KeyError, ValueError) as exc:
             msg = f"{node}: {type(exc).__name__}: {exc}"
-            logger.error("LLM call failed - %s", msg)
+            logger.error("LLM call failed: %s", msg)
             return LLMResult(None, msg)
 
     def stream(
@@ -78,7 +78,7 @@ class LLMCaller:
             return LLMResult(text)
         except (LLMError, KeyError, ValueError) as exc:
             msg = f"{node}: {type(exc).__name__}: {exc}"
-            logger.error("LLM stream failed - %s", msg)
+            logger.error("LLM stream failed: %s", msg)
             return LLMResult(None, msg)
 
 
@@ -111,12 +111,12 @@ _HEADER_CHARS = 120
 
 
 def numbered_context(chunks: list[RetrievedChunk]) -> str:
-    """'[n] source #idx' blocks - the numbers the answer must cite."""
+    """'[n] source #idx' blocks, the numbers the answer must cite."""
     if not chunks:
         return "(no documents)"
     blocks = []
     for n, c in enumerate(chunks, start=1):
         src = c.metadata.get("source", "unknown")
-        web = " (web page - less reliable)" if c.metadata.get("source_type") == "web" else ""
+        web = " (web page, less reliable)" if c.metadata.get("source_type") == "web" else ""
         blocks.append(f"[{n}] {src} #{c.metadata.get('chunk_index', '?')}{web}\n{c.text.strip()}")
     return "\n\n".join(blocks)

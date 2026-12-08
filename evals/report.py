@@ -109,7 +109,7 @@ def _is_external(r: dict[str, Any]) -> bool:
 
 def _span_table(runs: list[tuple[str, dict[str, Any]]]) -> list[str]:
     lines = [
-        "**Real knowledge base - LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, "
+        "**Real knowledge base: LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, "
         "privacy policies + IPC sections; human-annotated answer spans; stratified sample, every source weighted "
         "equally. *doc hit* = a top-k chunk is from the document the question names; *recall/precision* = share of "
         "gold characters retrieved / share of retrieved characters that are gold)",
@@ -132,7 +132,7 @@ def _span_table(runs: list[tuple[str, dict[str, Any]]]) -> list[str]:
 
 def _iltur_retrieval_table(runs: list[tuple[str, dict[str, Any]]], prior: dict[str, Any] | None) -> list[str]:
     lines = [
-        "**Real knowledge base - statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, "
+        "**Real knowledge base: statute retrieval** (IL-TUR: case facts → the IPC sections the court cited, "
         "retrieved from the whole 814-document knowledge base)",
         "",
         "| run | retriever | hit@10 | recall@5 | recall@10 | MRR |",
@@ -155,7 +155,7 @@ def _iltur_retrieval_table(runs: list[tuple[str, dict[str, Any]]], prior: dict[s
 
 def _grounding_table(runs: list[tuple[str, dict[str, Any]]]) -> list[str]:
     lines = [
-        "**Real knowledge base - end to end** (LegalBench-RAG questions through the whole system; grounding is "
+        "**Real knowledge base: end to end** (LegalBench-RAG questions through the whole system; grounding is "
         "measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was written "
         "from; *cites wrong doc* = an answer citing a passage from another document than the one asked about)",
         "",
@@ -198,7 +198,7 @@ def build() -> str:
         lines += _grounding_table(grounded)
     if retr:
         lines += [
-            "**Synthetic demo corpus - retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = "
+            "**Synthetic demo corpus: retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = "
             "case→provisions items, the discriminating subset)",
             "",
             "| run | embedding model | retriever | chunks | hit@1 | hit@5 | MRR | factual hit@1 | factual hit@5 |",
@@ -258,7 +258,7 @@ def main() -> None:
     new = f"{head}{START}\n{build()}\n{END}{tail}"
     if args.check:
         if new != text:
-            sys.exit("README results table is stale - run `python -m evals.report`")
+            sys.exit("README results table is stale, run `python -m evals.report`")
         print("README results table is up to date")
         return
     README.write_text(new, encoding="utf-8")

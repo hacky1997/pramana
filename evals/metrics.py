@@ -1,5 +1,5 @@
 """
-Pure metric functions. No I/O, no models - unit-tested in tests/unit/test_evals.py.
+Pure metric functions. No I/O, no models, unit-tested in tests/unit/test_evals.py.
 """
 
 from __future__ import annotations
@@ -51,10 +51,10 @@ def chunk_matches(chunk: Ranked, passage: GoldPassage) -> bool:
 def retrieval_scores(item: EvalItem, ranked: Sequence[Ranked]) -> dict[str, float]:
     """hit@k, recall@k and reciprocal rank for one item.
 
-    hit@k     - the item is satisfied within the top k ("any": one passage found;
+    hit@k: the item is satisfied within the top k ("any": one passage found;
                 "all": every passage found).
-    recall@k  - fraction of gold passages found within the top k.
-    rr        - 1 / rank at which the item first becomes satisfied (0 if never).
+    recall@k: fraction of gold passages found within the top k.
+    rr: 1 / rank at which the item first becomes satisfied (0 if never).
     """
     passages = item.gold_passages
     first_found: list[int | None] = []
@@ -76,7 +76,7 @@ def retrieval_scores(item: EvalItem, ranked: Sequence[Ranked]) -> dict[str, floa
         within = sum(1 for r in found_ranks if r <= k)
         out[f"recall@{k}"] = min(within, denom) / denom
     if all(p.match == "document" for p in passages):
-        # recall_eq - as recall, but a gold passage also counts as found when a document stating the
+        # recall_eq, as recall, but a gold passage also counts as found when a document stating the
         # same provision is retrieved (its ``equivalent``). Every document-matched item gets it (equal to
         # recall when it has no equivalents), so a run's average covers all of its items.
         eq = [next((i for i, c in enumerate(ranked, start=1) if c.source in {p.source, *p.equivalent}), None)
@@ -103,9 +103,9 @@ def _overlap(a: Sequence[tuple[int, int]], b: Sequence[tuple[int, int]]) -> int:
 def span_scores(item: EvalItem, ranked: Sequence[Ranked], ks: Sequence[int] = SPAN_KS) -> dict[str, float]:
     """Character-level precision and recall at k against gold spans (LegalBench-RAG's task).
 
-    recall@k    - share of gold characters covered by the top-k chunks;
-    precision@k - share of the top-k chunks' characters that are gold;
-    doc_hit@k   - a top-k chunk comes from a gold document (did retrieval find the right
+    recall@k: share of gold characters covered by the top-k chunks;
+    precision@k: share of the top-k chunks' characters that are gold;
+    doc_hit@k: a top-k chunk comes from a gold document (did retrieval find the right
                   contract at all? the first thing to fail when hundreds look alike).
 
     DECISION: overlap is computed on the *union* of retrieved spans per document. LegalBench-RAG
@@ -219,8 +219,8 @@ def multilabel_f1(gold: Sequence[set[str]], pred: Sequence[set[str]]) -> dict[st
 def graded_scores(item: EvalItem, ranked: Sequence[Ranked]) -> dict[str, float]:
     """ACORD's metrics over the ranked *documents* (a document's later chunks do not count again).
 
-    Official (comparable with the paper): only judged documents are ranked - unjudged ones are
-    skipped, "their score is unknown" - and x-star precision@5 is normalised by min(5, the number of
+    Official (comparable with the paper): only judged documents are ranked, unjudged ones are
+    skipped, "their score is unknown", and x-star precision@5 is normalised by min(5, the number of
     documents rated at least x stars). NDCG follows trec_eval: linear gain (grade 0-4), discount
     log2(rank + 1). ``ndcg_all@k`` is the strict variant: an unjudged document counts as irrelevant."""
     grades = {p.source: p.grade or 0 for p in item.gold_passages}

@@ -1,4 +1,4 @@
-// Agentic Legal RAG - client.
+// Agentic Legal RAG, client.
 // Security: every piece of server/user text is inserted with textContent or text nodes,
 // never innerHTML (answers can quote scraped web pages). No inline scripts (CSP).
 "use strict";
@@ -49,7 +49,7 @@ function renderAnswer(node, text, citations) {
 }
 
 async function showSource(cite) {
-  $("source-meta").textContent = `[${cite.n}] ${cite.source} - chunk #${cite.chunk_index}`;
+  $("source-meta").textContent = `[${cite.n}] ${cite.source}, chunk #${cite.chunk_index}`;
   $("source-text").textContent = cite.snippet + " …";
   try {
     const r = await fetch("/chunks/" + encodeURIComponent(cite.chunk_id), { headers: headers() });
@@ -60,14 +60,14 @@ async function showSource(cite) {
 function describeStep(ev) {
   const lines = [];
   if (ev.node === "route" && ev.path) lines.push(`Route: ${ev.path === "agent" ? "research agent" : "fast lookup"} (${ev.route_reason || ""})`);
-  if (ev.node === "escalate") lines.push("Fast lookup found nothing - handing over to the research agent");
+  if (ev.node === "escalate") lines.push("Fast lookup found nothing, handing over to the research agent");
   if (ev.node === "grade" && ev.grader_decision) lines.push(`Retrieved passages ${ev.grader_decision === "YES" ? "answer" : "don't answer"} the question`);
   if (ev.node === "rewrite") lines.push("Rewriting the search query");
   for (const t of ev.tools || []) {
     const arg = t.args.query || t.args.number || t.args.id || (t.args.evidence ? t.args.evidence.join(", ") : "");
     lines.push(`🔧 ${t.tool}(${arg}) → ${t.tool === "finish" ? "done" : t.n_results + " results"}`);
   }
-  if (ev.node === "verify" && ev.verdict) lines.push(`Verification: ${ev.verdict}${ev.verifier_feedback ? " - " + ev.verifier_feedback : ""}`);
+  if (ev.node === "verify" && ev.verdict) lines.push(`Verification: ${ev.verdict}${ev.verifier_feedback ? ": " + ev.verifier_feedback : ""}`);
   if (ev.budget_note) lines.push(`⏱ ${ev.budget_note}`);
   return lines;
 }
@@ -124,7 +124,7 @@ async function ask(query) {
       let detail = `HTTP ${r.status}`;
       try { detail = JSON.stringify((await r.json()).detail); } catch (_) {}
       if (r.status === 401) detail = "API key required (enter it in the sidebar).";
-      if (r.status === 429) detail = `Too many requests - retry in ${r.headers.get("Retry-After")}s.`;
+      if (r.status === 429) detail = `Too many requests, retry in ${r.headers.get("Retry-After")}s.`;
       throw new Error(detail);
     }
     let draft = "";

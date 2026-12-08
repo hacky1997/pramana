@@ -2,7 +2,7 @@
 Deterministic eval items derived from the corpus by fixed regex rules.
 
 No model is involved, so these labels are reproducible ground truth for what
-they cover - section lookups and case → provisions facts. They do NOT cover
+they cover: section lookups and case → provisions facts. They do NOT cover
 reasoning, comparison or multi-hop questions; those need human annotation
 (evals/annotate.py).
 

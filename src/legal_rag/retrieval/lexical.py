@@ -2,7 +2,7 @@
 Lexical index and document catalogue: one SQLite FTS5 sidecar per index version.
 
 Why: the vector store answers "what is semantically close"; legal questions also need "where do
-these exact words occur" - party names, defined terms, section numbers - over the *whole*
+these exact words occur", party names, defined terms, section numbers, over the *whole*
 corpus, not just the dense top 30 (review finding F3). And many operations need to know the
 documents (which exist, their type, title, chunk count) without reading every chunk (F5).
 
@@ -15,7 +15,7 @@ documents (which exist, their type, title, chunk count) without reading every ch
 
 The sidecar lives next to the vector store (``VECTOR_DB_DIR/<version>.lexical.sqlite``), is
 written by the same ingest under the same writer lock, and is rebuilt from the vector store if
-it is missing or its chunk count disagrees - so it can never silently drift.
+it is missing or its chunk count disagrees, so it can never silently drift.
 """
 
 from __future__ import annotations
@@ -174,7 +174,7 @@ class LexicalIndex:
     # ── writes ────────────────────────────────────────────────────────────
 
     def replace_document(self, source: str, rows: Sequence[tuple[str, str, dict[str, Any]]]) -> None:
-        """Set a document's chunks (id, text, metadata) - all of them, in chunk order."""
+        """Set a document's chunks (id, text, metadata), all of them, in chunk order."""
         rows = sorted(rows, key=lambda r: int(r[2].get("chunk_index", 0)))
         doc_type = str(rows[0][2].get("doc_type", "")) if rows else ""
         head = rows[0][1][: self.head_chars] if rows else ""
@@ -218,7 +218,7 @@ class LexicalIndex:
         return len(todo)
 
     def rebuild(self, rows: Iterable[tuple[str, str | None, dict[str, Any]]], embedder: Any) -> None:
-        """Replace everything with ``rows`` (id, text, metadata) - e.g. a scan of the vector store."""
+        """Replace everything with ``rows`` (id, text, metadata), e.g. a scan of the vector store."""
         by_source: dict[str, list[tuple[str, str, dict[str, Any]]]] = defaultdict(list)
         for cid, text, meta in rows:
             by_source[str(meta.get("source", ""))].append((cid, text or "", meta))

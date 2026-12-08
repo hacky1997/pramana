@@ -1,4 +1,4 @@
-# 03 - Baseline: the prototype on real data
+# 03: Baseline: the prototype on real data
 
 The prototype, unchanged except for two blocking fixes needed to run it at all (paged collection
 reads, `881fcbe`; the Gemini tool-call signature, `59c0740`), measured on the real knowledge base
@@ -38,24 +38,24 @@ retrieval found the right one in the top 8 only 62.4% of the time and almost nev
 | right document, under half the gold covered | 6 | 13 | 4 | 30 | 53 |
 | at least half the gold covered | 42 | 58 | 5 | 108 | 213 |
 
-Of the 186 wrong-document misses, 81 retrieved five chunks all of the right *type* - a lookalike
+Of the 186 wrong-document misses, 81 retrieved five chunks all of the right *type*, a lookalike
 contract. The question names its document; the prototype has no way to use that (review F2).
 
 ### Statutes are drowned by contracts
 
-IL-TUR recall@10: dense 1.9%, hybrid 1.0% - against **40.2%** for answering every case with the
+IL-TUR recall@10: dense 1.9%, hybrid 1.0%, against **40.2%** for answering every case with the
 most-cited sections, no retrieval at all (`prior-iltur-lsi-20261206-*.json`). Over the 300 cases, 1,432
 of the 1,500 top-5 results came from contracts and merger agreements, 46 from the IPC: a fact
 pattern about a crime is semantically closer to some clause in 66k contract chunks than to a short
 statute. With the IPC alone in the index (2026-12-01 sweep) the same retriever reached 14.5%.
 
-## End to end (LLM in the loop) - indicative only
+## End to end (LLM in the loop), indicative only
 
 Two attempts, both **invalid** under the evaluation's own rule (more than 10% of items failed on
 the LLM provider), so they are not measurements and are excluded from the README table. What the
 answered questions show is still the clearest picture of the prototype's behaviour:
 
-`20261206-154450-c352a12-full-hybrid-R1-lbrag-full-INVALID.json` - 60 LegalBench-RAG questions, 10
+`20261206-154450-c352a12-full-hybrid-R1-lbrag-full-INVALID.json`: 60 LegalBench-RAG questions, 10
 lost to quota (Cerebras 402 on every call, Gemini 429), 50 answered by Gemini:
 
 | per answered question (n = 50) | |
@@ -64,7 +64,7 @@ lost to quota (Cerebras 402 on every call, Gemini 429), 50 answered by Gemini:
 | prompt tokens | 14.4 k |
 | latency | mean 60 s, median 72 s |
 | stopped by a budget | 66% |
-| answered (cited an answer) | 42% - 29 of 50 ended "not found" |
+| answered (cited an answer) | 42%: 29 of 50 ended "not found" |
 | answer cites a passage from the wrong document | 24% of answers with citations |
 | evidence from the right document | 84% |
 | gold characters in the evidence | 27.9% |
@@ -86,4 +86,4 @@ IL-TUR end to end could not be measured on free tiers (aborted on quota both day
 3. Free LLM tiers ran out within a day each; the fallback chain kept calling a provider answering
    402 (fixed in `5c490ce`).
 
-Changes and their measured effect: [04 - Improvements](04-improvements.md).
+Changes and their measured effect: [04: Improvements](04-improvements.md).

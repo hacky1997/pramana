@@ -81,7 +81,7 @@ def build_initial_state(
     session_id: str = "",
     profile_id: str = "",
 ) -> dict[str, Any]:
-    """The single place that builds the graph input - shared by CLI, API and evals."""
+    """The single place that builds the graph input, shared by CLI, API and evals."""
     state: dict[str, Any] = {
         "original_query": query,
         "current_query": resolved_query or query,

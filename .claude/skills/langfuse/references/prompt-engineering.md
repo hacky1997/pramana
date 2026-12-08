@@ -22,7 +22,7 @@ description: Write or change prompts in Langfuse or code. Use whenever the user 
 
 ## Model-specific tuning
 
-Identify the target model if you can - tuning differs by model, so when you know which model the prompt runs on, follow that model's own prompting guidance.
+Identify the target model if you can, tuning differs by model, so when you know which model the prompt runs on, follow that model's own prompting guidance.
 
 | Technique | Standard (GPT) | Reasoning (Claude latest) |
 |-----------|----------------|---------------------------|

@@ -4,14 +4,14 @@ An evaluation measures a *configuration*; it must be the one written in the comm
 not whatever happens to be in a developer's ``.env``. ``apply`` builds the run's settings from:
 
 * **behaviour** (everything that can change an answer: models, retrieval, agent limits, prompts'
-  budgets …) - committed profile files only, on top of the code defaults. Set in the process
+  budgets …): committed profile files only, on top of the code defaults. Set in the process
   environment it is an error (a run must not depend on a shell); ``.env`` is not read for it.
-* **secrets** (API keys) - process environment, else ``.env``. Never in a profile.
-* **location** (where this machine keeps the corpus, index, model files, logs; device) - process
+* **secrets** (API keys): process environment, else ``.env``. Never in a profile.
+* **location** (where this machine keeps the corpus, index, model files, logs; device): process
   environment, else the profile, else the default. Recorded, not part of the configuration hash:
   moving a checkout does not change what is measured.
 
-``resolved`` gives every behaviour setting with its value - recorded in each result so a number can
+``resolved`` gives every behaviour setting with its value, recorded in each result so a number can
 always be traced to the exact configuration, and compared by hash (``config_sha256``).
 """
 
@@ -77,7 +77,7 @@ def read_profiles(paths: Sequence[str | Path], overrides: Sequence[str] = ()) ->
         for key, value in values.items():
             name = key.upper()
             if name in secret:
-                raise SystemExit(f"{p}: {key} is a secret - keep it in .env, never in a profile")
+                raise SystemExit(f"{p}: {key} is a secret, keep it in .env, never in a profile")
             if name not in known:
                 raise SystemExit(f"{p}: {key} is not a setting of this code (typo, or a removed setting)")
             merged[name] = "" if value is None else value
@@ -93,7 +93,7 @@ def apply(paths: Sequence[str | Path], env_file: str | Path = ".env", overrides:
     leaked = sorted(n for n in os.environ if n.upper() in behaviour)
     if leaked:
         raise SystemExit(
-            f"behaviour settings in the environment: {', '.join(leaked)} - put them in a profile "
+            f"behaviour settings in the environment: {', '.join(leaked)}, put them in a profile "
             "(evals/profiles/) so the run is reproducible from the repository"
         )
     profile = read_profiles(paths, overrides)

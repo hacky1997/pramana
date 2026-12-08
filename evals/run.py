@@ -1,10 +1,10 @@
 """
 Run an evaluation and write a results file. Numbers in any report must come from these files.
 
-    # retrieval only - no LLM, deterministic, runs in CI
+    # retrieval only, no LLM, deterministic, runs in CI
     uv run python -m evals.run --mode retrieval
 
-    # full agent - needs GROQ_API_KEY; web search off unless --web
+    # full agent, needs GROQ_API_KEY; web search off unless --web
     uv run python -m evals.run --mode full --limit 20 --sleep 1
 """
 
@@ -100,7 +100,7 @@ def resume_plan(previous: dict[str, Any], meta: dict[str, Any], items: Sequence[
     list[dict[str, Any]], list[EvalItem]]:  # fmt: skip
     """For ``--resume``: the rows of an earlier full run to keep (every item that did not fail on
     the LLM provider) and the items still to run. Only a run of the same code, dataset, subset and
-    model can be resumed - anything else would mix two measurements. "Same code" is the system's
+    model can be resumed; anything else would mix two measurements. "Same code" is the system's
     source tree (src/), so a fix to the eval harness itself does not block resuming a run."""
     pm = dict(previous["meta"])
     if not pm.get("src_tree") and pm.get("git_sha"):  # runs recorded before src_tree existed
@@ -123,7 +123,7 @@ def resume_plan(previous: dict[str, Any], meta: dict[str, Any], items: Sequence[
 
 def run_retriever(settings: Any, mode: str, requested: str | None) -> str:
     """The retriever a run uses. Retrieval mode: the one asked for (default hybrid, the prototype's).
-    Full mode: the configured one - the agent is built from settings, so a different ``--retriever``
+    Full mode: the configured one; the agent is built from settings, so a different ``--retriever``
     would only mislabel the run. Full mode also needs an explicit LLM provider: ``auto`` picks by
     whichever keys the machine has, so the model under test would differ between machines."""
     if mode != "full":
@@ -387,7 +387,7 @@ def main() -> None:
     else:
         embedder, collection = open_index(settings)
     if collection.count() == 0:
-        raise SystemExit("Collection is empty - run `legal-rag ingest` first.")
+        raise SystemExit("Collection is empty, run `legal-rag ingest` first.")
 
     meta: dict[str, Any] = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -577,7 +577,7 @@ def main() -> None:
     print(json.dumps(result["summary"], indent=2))
     print(f"\nwrote {out}")
     if not meta["valid"]:
-        raise SystemExit(f"INVALID RUN: {meta['invalid_reason']} - excluded from reports and the gate")
+        raise SystemExit(f"INVALID RUN: {meta['invalid_reason']}, excluded from reports and the gate")
 
 
 if __name__ == "__main__":

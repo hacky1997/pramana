@@ -38,7 +38,7 @@ The guide describes the process. These notes cover the Langfuse-specific mechani
 
 ### Credentials
 
-Make sure Langfuse credentials are available before starting - a public key (`pk-lf-...`), a secret key (`sk-lf-...`), and the host (e.g. `https://cloud.langfuse.com` for EU, `https://us.cloud.langfuse.com` for US, `https://jp.cloud.langfuse.com` for JP, or a self-hosted URL). If they aren't configured, ask the user to set them - do not ask them to paste secret values into chat.
+Make sure Langfuse credentials are available before starting, a public key (`pk-lf-...`), a secret key (`sk-lf-...`), and the host (e.g. `https://cloud.langfuse.com` for EU, `https://us.cloud.langfuse.com` for US, `https://jp.cloud.langfuse.com` for JP, or a self-hosted URL). If they aren't configured, ask the user to set them, do not ask them to paste secret values into chat.
 
 Verify you can actually reach the user's project before proceeding. If access fails, stop and ask the user to check their credentials and host.
 
@@ -48,7 +48,7 @@ If the project has Langfuse Topics enabled, draw the sample across its topics an
 
 ### Annotation target: OBSERVATION versus TRACE
 
-> **CRITICAL:** In OpenTelemetry-instrumented apps, trace-level `input`/`output` can be null - content often lives in a GENERATION observation. In that case, add the GENERATION observation (not the trace) to the annotation queue, so the content being reviewed is actually visible.
+> **CRITICAL:** In OpenTelemetry-instrumented apps, trace-level `input`/`output` can be null, content often lives in a GENERATION observation. In that case, add the GENERATION observation (not the trace) to the annotation queue, so the content being reviewed is actually visible.
 
 ### Annotation queues
 

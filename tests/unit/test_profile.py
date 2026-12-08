@@ -1,5 +1,5 @@
 """Hermetic experiment configuration (evals/profile.py): a measured run's behaviour comes only from
-committed profiles and code defaults - never from a developer's .env or shell."""
+committed profiles and code defaults, never from a developer's .env or shell."""
 
 from __future__ import annotations
 

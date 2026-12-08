@@ -83,7 +83,7 @@ def _parse_domain(text: str) -> str:
     t = (text or "").upper()
     if re.search(r"\bOFF[_\s-]?TOPIC\b", t):
         return "OFF_TOPIC"
-    # DECISION: unparseable verdicts default to LEGAL - wrongly refusing a legal
+    # DECISION: unparseable verdicts default to LEGAL, wrongly refusing a legal
     # question is worse than running retrieval on an off-topic one.
     return "LEGAL"
 
@@ -107,7 +107,7 @@ def _normalise_short_answer(answer: str, question: str, style: str) -> str:
     """Shorten answers for one-word / one-sentence / provision-number requests.
 
     A provision number is only extracted when the question asked for one, and
-    only from a matching "Section/Article/... N" pattern - never from any digit.
+    only from a matching "Section/Article/... N" pattern, never from any digit.
     """
     a = answer.strip()
     if not a or a.lower().startswith("not found"):
@@ -231,7 +231,7 @@ def make_fast_nodes(config: Settings, retriever: Retriever, llm: LLMCaller) -> d
                 )  # fmt: skip
         except (RuntimeError, ValueError, KeyError) as exc:
             msg = f"retriever: {type(exc).__name__}: {exc}"
-            logger.error("Retrieval failed - %s", msg)
+            logger.error("Retrieval failed: %s", msg)
             return {"retrieved_chunks": [], "error": msg}
         merged: dict[str, RetrievedChunk] = {c.id: c for c in state.get("retrieved_chunks", [])}
         for c in chunks:
