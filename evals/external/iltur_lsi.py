@@ -139,9 +139,10 @@ def build_dev(n: int = DEV_N) -> list[EvalItem]:
     return items
 
 
-def prior_baseline() -> Path:
+def prior_baseline(dataset: Path = DATASET) -> Path:
     """Reference point with no retrieval at all: always return the sections cited most often in
-    the IL-TUR *train* split. A retriever that cannot beat this adds nothing for this task."""
+    the IL-TUR *train* split. A retriever that cannot beat this adds nothing for this task.
+    ``dataset`` is the test sample by default, or DEV_DATASET to compare dev-split runs."""
     from collections import Counter
     from datetime import UTC, datetime
 
@@ -153,7 +154,7 @@ def prior_baseline() -> Path:
     names = json.loads(train.schema.metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
     freq = Counter(j for labels in train.column("labels").to_pylist() for j in labels)
     ranking = [Ranked(statute_file(names[j]), "") for j, _ in freq.most_common(max(KS))]
-    items = load_dataset(DATASET)
+    items = load_dataset(dataset)
     rows = [{"id": i.id, "kind": i.kind, **retrieval_scores(i, ranking)} for i in items]
     keys = ["rr"] + [f"hit@{k}" for k in KS] + [f"recall@{k}" for k in KS]
 
@@ -172,12 +173,13 @@ def prior_baseline() -> Path:
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_sha": _git("rev-parse", "HEAD"),
         "mode": "prior",
-        "dataset": str(DATASET),
-        "dataset_sha256": _sha256(str(DATASET)),
+        "dataset": str(dataset),
+        "dataset_sha256": _sha256(str(dataset)),
         "n_items": len(rows),
         "ranking": [names[j] for j, _ in freq.most_common(max(KS))],
     }
-    out = RESULTS_DIR / f"prior-iltur-lsi-{datetime.now(UTC):%Y%m%d-%H%M%S}-{meta['git_sha'][:7]}.json"
+    split = "-dev" if dataset == DEV_DATASET else ""
+    out = RESULTS_DIR / f"prior-iltur-lsi{split}-{datetime.now(UTC):%Y%m%d-%H%M%S}-{meta['git_sha'][:7]}.json"
     summary = {**_summarise(rows, keys), "classification": classification}
     out.write_text(json.dumps({"meta": meta, "summary": summary}, indent=2) + "\n", encoding="utf-8")
     return out
@@ -235,6 +237,7 @@ def main() -> None:
     print(f"{len(build_dev())} dev items (train split) -> {DEV_DATASET}")
     if args.prior:
         print(f"prior baseline -> {prior_baseline()}")
+        print(f"prior baseline (dev) -> {prior_baseline(DEV_DATASET)}")
     n_statutes = len(list((CORPUS / "ipc").rglob("*.txt")))
     print(f"{n_statutes} statutes -> {CORPUS / 'ipc'}")
     print(f"{len(items)} items -> {DATASET}\nids -> {IDS}")
