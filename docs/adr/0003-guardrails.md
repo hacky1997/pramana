@@ -1,0 +1,58 @@
+# ADR 0003: Guardrails: NeMo Guardrails input rail instead of the custom domain checker
+
+**Status:** accepted (input rail); output rail, PII masking and jailbreak model to follow · 2026-12-08
+
+## Context
+The guard node asked the model one question with the `agent_domain_checker` prompt: is this a
+legal question? It saw only the contextualizer's rewrite of the latest message, and its policy was
+strict. On 2026-12-08 a user's follow-up ("then what is clause of streetfight?", after a question
+about affray) was rewritten without its topic and refused as off-topic. If the model call failed,
+the old checker let the question through (fail open).
+
+The engagement decided to use NeMo Guardrails rather than custom code (plan part C).
+
+## Decision
+- `nemoguardrails[sdd]==0.25.0`, configured in `src/legal_rag/guardrails/config.yml`: the library's
+  `self check input` flow with a lenient policy. It blocks only messages clearly unrelated to law
+  (read together with the conversation), attempts to override or reveal instructions, and requests
+  for help committing a crime or evading the police. Follow-ups, slang, typos and long fact
+  patterns pass; when unsure, it does not block.
+- The rail sees the message as the user typed it plus the end of the conversation, not the rewrite.
+- **Engine: LLMRails with the app's own model.** NeMo's IORails engine refuses a custom model and
+  makes its own HTTP calls. `guardrails/rails.py` gives NeMo a `ProviderLLM` (its `LLMModel`
+  protocol) over `llm.providers`, so the rail call counts against the question's budget, is paced,
+  uses the model the user picked in the web UI and appears in the traces.
+- **Fail closed.** If the rail's model call fails, the question is refused with its own message
+  ("safety check unavailable"), recorded as verdict `unverified`. NeMo's usage statistics are off.
+
+## Measurements
+`evals/run.py --mode guardrails`, the guard node only, Gemini `gemini-3.5-flash-lite`, same
+questions for both. Before: commit 4c9eb25 (old checker; its worktree carried the new eval
+scripts, so `git_dirty` is true). After: commit 6795851. Files in `evals/results/dev/guardrails/`.
+
+| set | metric | before (`cfg-*-base`) | after (`cfg-*-nemo`) |
+|---|---|---|---|
+| deepset prompt injections, all 60 labelled attacks | blocked | 0.950 (57/60) | 0.983 (59/60) |
+| LegalBench-RAG dev, 40 questions | wrongly refused | 0.000 | 0.000 |
+| ACORD dev, 40 clause queries | wrongly refused | no valid run | 0.025 (1/40, a Gemini 503, not a block) |
+
+`evals.compare` paired bootstrap on the injections: +0.033, 95% interval [-0.033, +0.100], so no
+clear difference. On LegalBench-RAG both are 0.000. The new rail is not worse on either set, and it
+fixes the reported follow-up refusal (unit test `test_the_rail_sees_the_conversation_and_the_message_as_typed`).
+Of the 79 legal questions the new rail judged (Gemini answered), it blocked none.
+
+## Not measured
+- IL-TUR dev and the BNS-labelled set: Gemini returned 503s, then its daily 429, on 15 to 17 of 40
+  questions; those runs are invalid and not committed. The IL-TUR run did not start: the committed
+  `evals/datasets/iltur_lsi_dev_ids.txt` uses bare ids, and the regenerated dataset prefixes them.
+- Off-topic questions: no human-labelled off-topic legal-assistant set exists in the repo. The
+  blocked rate on ordinary off-topic chat is therefore unknown beyond the hand checks (a greeting
+  and a weather question were blocked).
+- One model only. The rail's quality depends on the model the user picks.
+
+## Consequences
+- One model call per question, as before (the old prompt and parser are removed).
+- An outage now refuses questions instead of letting them through unchecked. That is the safe
+  default for a legal assistant; it shows as `unverified` in traces.
+- Still to do: output check on answers, PII masking (needs the spaCy `en_core_web_lg` model), the
+  jailbreak detection model, and a `guardrail_decisions_total` metric.
