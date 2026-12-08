@@ -218,44 +218,69 @@ def test_rerank_orders_candidates_by_the_cross_encoder(kb, monkeypatch):
 
 
 # ── statute classifier (retrieval/statutes.py) ───────────────────────────────
-
-FACTS = [  # synthetic fact patterns, two per section, worded nothing like the statutes
-    ("he promised to return the money but vanished after she handed it over", 0),
-    ("the buyer paid in advance, the seller never meant to deliver and disappeared", 0),
-    ("the accused struck the victim on the head with an axe and he died", 1),
-    ("she was found dead after he stabbed her repeatedly in the chest", 1),
-] * 3
-SECTION_DOCS = [["ipc/Section_420.txt"], ["ipc/Section_302.txt"]]
+# Real court cases from IL-TUR's train split (the facts as the judgments state them, labelled with
+# the sections the court cited), read from the local Hugging Face cache: no network, nothing
+# committed. Two distinct offences with many single-label cases: Section 302 (murder) and
+# Section 376 (rape). The first 30 of each train the model; the next 10 of each are held out.
+SECTIONS = ("Section 302", "Section 376")
+SECTION_DOCS = [["ipc/Section_302.txt"], ["ipc/Section_376.txt"]]
 
 
-@pytest.fixture()
-def classifier(tmp_path):
+@pytest.fixture(scope="module")
+def iltur_cases():
+    import json
+
+    pq = pytest.importorskip("pyarrow.parquet")
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    from evals.external.iltur_lsi import REPO
+
+    try:
+        path = hf_hub_download(REPO, "lsi/train-00000-of-00001.parquet", repo_type="dataset", local_files_only=True)
+    except LocalEntryNotFoundError:
+        pytest.skip("IL-TUR train split not in the local cache (python -m evals.external.iltur_lsi downloads it)")
+    table = pq.read_table(path, columns=["text", "labels"])
+    names = json.loads(pq.read_schema(path).metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
+    wanted = [names.index(s) for s in SECTIONS]
+    by_label: dict[int, list[str]] = {0: [], 1: []}
+    for text, labels in zip(table.column("text").to_pylist(), table.column("labels").to_pylist(), strict=True):
+        if len(labels) == 1 and labels[0] in wanted and len(by_label[wanted.index(labels[0])]) < 40:
+            by_label[wanted.index(labels[0])].append(" ".join(text))
+    train = [(t, y) for y in (0, 1) for t in by_label[y][:30]]
+    held_out = [(t, y) for y in (0, 1) for t in by_label[y][30:40]]
+    return train, held_out
+
+
+@pytest.fixture(scope="module")
+def classifier(iltur_cases, tmp_path_factory):
     from legal_rag.retrieval import statutes
 
-    path = tmp_path / "statutes.joblib"
-    art = statutes.train([t for t, _ in FACTS], [[y] for _, y in FACTS], SECTION_DOCS, c=10.0)
-    statutes.save(art, path)
+    train, _ = iltur_cases
+    path = tmp_path_factory.mktemp("clf") / "statutes.joblib"
+    statutes.save(statutes.train([t for t, _ in train], [[y] for _, y in train], SECTION_DOCS, c=4.0), path)
     return path
 
 
-def test_the_classifier_ranks_the_section_the_facts_describe(classifier):
+def test_the_classifier_ranks_the_section_the_court_cited_on_unseen_cases(iltur_cases, classifier):
     from legal_rag.retrieval.statutes import load
 
+    _, held_out = iltur_cases
     clf = load(classifier)
-    pred = clf.predict("he took her money promising to return it, then vanished", 2)
-    assert pred.sources == ["ipc/Section_420.txt", "ipc/Section_302.txt"] and pred.top_probability > 0.5
+    right = sum(clf.predict(text, 1).sources == SECTION_DOCS[y] for text, y in held_out)
+    assert right >= 16, f"{right}/20 held-out cases ranked the cited section first"
     assert load(classifier) is clf  # loaded once per file version
 
 
-def test_a_sure_classifier_adds_its_sections_and_an_unsure_one_adds_nothing(kb, classifier):
+def test_a_sure_classifier_adds_its_sections_and_an_unsure_one_adds_nothing(kb, iltur_cases, classifier):
     cfg, col, _, _ = kb
-    facts = "he took her money promising to return it, then vanished"
+    facts = next(text for text, y in iltur_cases[1] if y == 0)  # a held-out murder case
     on = cfg.model_copy(update={"statute_classifier": True, "statute_classifier_path": classifier,
                                 "statute_min_probability": 0.5, "statute_sections": 1})  # fmt: skip
     r = Retriever(on, col, EMB, open_lexical(on, col, EMB))
     hits = r.search(facts, 10)  # fused with the other lists: whether it ranks high enough is measured, not tested
     assert r.last_explain.lists["statutes"] == 1 and r.last_explain.statute_probability > 0.5
-    assert "ipc/Section_420.txt" in {h.metadata["source"] for h in hits}
+    assert "ipc/Section_302.txt" in {h.metadata["source"] for h in hits}
 
     unsure = on.model_copy(update={"statute_min_probability": 1.0})
     r = Retriever(unsure, col, EMB, open_lexical(unsure, col, EMB))
