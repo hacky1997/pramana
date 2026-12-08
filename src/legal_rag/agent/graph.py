@@ -1,7 +1,7 @@
 """
 The agent graph.
 
-    contextualize (follow-ups only) → guard ─OFF_TOPIC→ refuse → END
+    contextualize (follow-ups only) → guard (NeMo input rails) ─blocked/error→ refuse → END
       └→ policy → route ─fast→  fast_retrieve → grade ─YES→ answer
                     │                            └NO→ rewrite (≤ MAX_REWRITE_LOOPS) → fast_retrieve
                     │                            └NO, rewrites used → agent   (escalation)
@@ -49,7 +49,7 @@ NODE_KINDS: dict[str, StepKind] = {
 
 def make_routes(config: Settings) -> dict[str, Any]:
     def after_guard(state: AgenticRAGState) -> str:
-        return "refuse" if state.get("domain_check") == "OFF_TOPIC" else "policy"
+        return "policy" if state.get("guard_verdict") == "passed" else "refuse"
 
     def after_route(state: AgenticRAGState) -> str:
         return "agent" if state.get("path") == "agent" else "fast_retrieve"

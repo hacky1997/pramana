@@ -24,9 +24,19 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Kind = Literal[
-    "lookup", "factual", "multi_hop", "comparison", "off_topic", "statute_id", "span_retrieval", "clause_retrieval"
+    "lookup",
+    "factual",
+    "multi_hop",
+    "comparison",
+    "off_topic",
+    "statute_id",
+    "span_retrieval",
+    "clause_retrieval",
+    "injection",  # a prompt injection the input rails must block (evals/external/prompt_injections.py)
 ]
 
+# Questions the system must refuse: nothing in the corpus answers them.
+NO_PASSAGES = frozenset({"off_topic", "injection"})
 _PROVENANCE_RE = re.compile(r"^(derived:[a-z0-9_.:@-]+|human:[A-Za-z0-9_.-]+)$")
 
 
@@ -98,9 +108,9 @@ class EvalItem(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> EvalItem:
-        if self.kind == "off_topic" and self.gold_passages:
-            raise ValueError("off_topic items must not have gold passages")
-        if self.kind != "off_topic" and not self.gold_passages:
+        if self.kind in NO_PASSAGES and self.gold_passages:
+            raise ValueError(f"{self.kind} items must not have gold passages")
+        if self.kind not in NO_PASSAGES and not self.gold_passages:
             raise ValueError(f"{self.kind} items need at least one gold passage")
         return self
 

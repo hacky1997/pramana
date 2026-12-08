@@ -27,7 +27,7 @@ class LLMCaller:
     """One templated completion; never raises. Budget-exhausted → error result."""
 
     # Templates that only classify or route the question: a long fact pattern is trimmed for them.
-    CONTROL_TEMPLATES = frozenset({"agent_domain_checker", "agent_planner", "agent_rewriter"})
+    CONTROL_TEMPLATES = frozenset({"agent_planner", "agent_rewriter"})
 
     def __init__(
         self, templates: Templates, temperature: float, max_context_chars: int, control_query_chars: int = 1500

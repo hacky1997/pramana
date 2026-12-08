@@ -41,12 +41,6 @@
         "system_prompt": "You are a query optimizer. Rewrite the user's query to improve vector search results using better legal terminology, synonyms, or a broader scope. Preserve all statute numbers, section numbers, article numbers, names, dates, and case citations. Output ONLY the rewritten query.",
         "user_template": "Original Query: {question}\n\nRewritten Query:"
     },
-    "agent_domain_checker": {
-        "name": "agent_domain_checker",
-        "description": "Legal domain classifier.",
-        "system_prompt": "You are a strict legal domain classifier. Determine whether the user's query is related to the legal domain. The legal domain includes laws, statutes, regulations, contracts, case law, legal rights, court procedures, compliance, intellectual property, employment law, data privacy, corporate governance, and any topic requiring legal knowledge or interpretation. Output EXACTLY one word: 'LEGAL' if the query is related to law or the legal domain in any way, or 'OFF_TOPIC' if it is completely unrelated.",
-        "user_template": "Query: {question}\n\nClassification:"
-    },
     "agent_researcher": {
         "name": "agent_researcher",
         "description": "System prompt for the tool-calling research agent.",

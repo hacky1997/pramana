@@ -71,7 +71,8 @@ def make_settings(**overrides: Any) -> Settings:
 class ScriptedProvider:
     """MockProvider with overrides.
 
-    ``replies``  task -> str | callable(user_text) -> str   (raise LLMError via "!raise")
+    ``replies``  task -> str | callable(user_text) -> str   (raise LLMError via "!raise");
+                 a reply given here is used even with ``fail_all``
     ``agent``    list of turns; each a list of (tool, args) or a str (plain reply = stop).
                  The last turn repeats if the agent keeps going.
     """
@@ -97,7 +98,7 @@ class ScriptedProvider:
         if r is None and not self.fail_all:
             return self._mock.complete(messages, max_tokens, temperature, task)  # records its own usage
         usage.record(10, 5)
-        if self.fail_all or r == "!raise":
+        if r is None or r == "!raise":
             raise LLMError(f"forced failure on {task}")
         return r(messages[-1][1]) if callable(r) else str(r)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from legal_rag.agent.common import parse_yes_no
-from legal_rag.agent.fast_path import _infer_answer_style, _normalise_short_answer, _parse_domain
+from legal_rag.agent.fast_path import _infer_answer_style, _normalise_short_answer
 from legal_rag.agent.router import planner_route, rule_route
 
 
@@ -39,12 +39,6 @@ def test_short_answer_only_extracts_requested_reference():
 )
 def test_parse_yes_no(text, expected):
     assert parse_yes_no(text) == expected
-
-
-def test_parse_domain():
-    assert _parse_domain("OFF_TOPIC") == "OFF_TOPIC"
-    assert _parse_domain("LEGAL") == "LEGAL"
-    assert _parse_domain("") == "LEGAL"
 
 
 @pytest.mark.parametrize(

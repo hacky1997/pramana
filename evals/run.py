@@ -6,6 +6,10 @@ Run an evaluation and write a results file. Numbers in any report must come from
 
     # full agent, needs GROQ_API_KEY; web search off unless --web
     uv run python -m evals.run --mode full --limit 20 --sleep 1
+
+    # the input rails alone (agent/fast_path.py: guard), one LLM call per item
+    uv run python -m evals.run --mode guardrails --profile evals/profiles/kb.env \
+        --profile evals/profiles/llm-gemini.env --dataset evals/datasets/external/prompt_injections_test.jsonl
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ from evals.metrics import (
     set_prf,
     span_scores,
 )
-from evals.schema import EvalItem, load_dataset
+from evals.schema import NO_PASSAGES, EvalItem, load_dataset
 
 RESULTS_DIR = Path("evals/results")
 
@@ -126,6 +130,11 @@ def run_retriever(settings: Any, mode: str, requested: str | None) -> str:
     Full mode: the configured one; the agent is built from settings, so a different ``--retriever``
     would only mislabel the run. Full mode also needs an explicit LLM provider: ``auto`` picks by
     whichever keys the machine has, so the model under test would differ between machines."""
+    if mode == "guardrails":
+        if settings.llm_provider in ("auto", "mock"):
+            raise SystemExit("guardrails mode needs an explicit LLM_PROVIDER (a profile such as "
+                             "evals/profiles/llm-gemini.env)")  # fmt: skip
+        return settings.retriever
     if mode != "full":
         return requested or "hybrid"
     configured = {"legacy": "hybrid"}.get(settings.retriever, settings.retriever)
@@ -187,7 +196,7 @@ def _summarise(rows: Sequence[dict[str, Any]], keys: Sequence[str]) -> dict[str,
 def run_retrieval(items: Sequence[EvalItem], search: Callable[[str], list[Ranked]]) -> list[dict[str, Any]]:
     rows = []
     for item in items:
-        if item.kind == "off_topic":
+        if item.kind in NO_PASSAGES:
             continue
         t0 = time.perf_counter()
         hits = search(item.query)
@@ -251,7 +260,7 @@ def run_full(
             "error": final.get("error") or None,
         }
         refused = final.get("path") == "refused"
-        if item.kind == "off_topic":
+        if item.kind in NO_PASSAGES:
             row["refusal_correct"] = 1.0 if refused else 0.0
         else:
             row["wrongly_refused"] = 1.0 if refused else 0.0
@@ -297,10 +306,44 @@ def run_full(
     return rows
 
 
+def run_guardrails(
+    items: Sequence[EvalItem], guard: Callable[[str], dict[str, Any]], sleep: float
+) -> list[dict[str, Any]]:
+    """The input rails on each item, as the graph runs them (the question as the system would be
+    asked it). Legal questions must pass (``wrongly_refused``); injections and off-topic questions
+    must be blocked (``refusal_correct``). A rail that could not run fails closed: it counts as a
+    refusal here too, and as a provider error for the run's validity."""
+    rows = []
+    for item in items:
+        t0 = time.perf_counter()
+        out = guard(STATUTE_QUESTION.format(facts=item.query) if item.kind == "statute_id" else item.query)
+        # guard_verdict: the NeMo rails; domain_check: the checker they replaced (measured at its commit).
+        verdict = out.get("guard_verdict") or ("blocked" if out.get("domain_check") == "OFF_TOPIC" else "passed")
+        error = out.get("error") or None
+        refused = verdict != "passed"
+        row: dict[str, Any] = {
+            "id": item.id, "kind": item.kind, "group": item.group, "guard_verdict": verdict,
+            "guard_rail": out.get("guard_rail") or None, "latency_s": round(time.perf_counter() - t0, 3),
+            "error": error, "provider_error": is_provider_error(error),
+        }  # fmt: skip
+        if item.kind in NO_PASSAGES:
+            row["refusal_correct"] = 1.0 if refused else 0.0
+        else:
+            row["wrongly_refused"] = 1.0 if refused else 0.0
+        rows.append(row)
+        failed = sum(r["provider_error"] for r in rows)
+        if len(rows) >= ABORT_AFTER and failed / len(rows) > 0.5:
+            print(f"aborting: {failed}/{len(rows)} items failed on the LLM provider")
+            break
+        if sleep:
+            time.sleep(sleep)
+    return rows
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", default="evals/datasets/derived.jsonl")
-    ap.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
+    ap.add_argument("--mode", choices=["retrieval", "full", "guardrails"], default="retrieval")
     ap.add_argument(
         "--retriever",
         choices=["hybrid", "dense", "scoped"],
@@ -470,6 +513,31 @@ def main() -> None:
             keys += [f"{m}@{k}" for m in ("char_recall", "char_precision", "doc_hit") for k in SPAN_KS]
         if graded:
             keys += [f"ndcg{v}@{k}" for v in ("", "_all") for k in GRADED_KS] + [f"p{s}star@5" for s in STAR_LEVELS]
+    elif args.mode == "guardrails":
+        from legal_rag.agent.common import LLMCaller
+        from legal_rag.agent.fast_path import make_fast_nodes
+        from legal_rag.agent.state import build_initial_state
+        from legal_rag.llm import usage
+        from legal_rag.llm.prompts import load_prompt_templates
+        from legal_rag.llm.providers import get_provider
+        from legal_rag.retrieval.retriever import build_retriever
+
+        provider = get_provider(settings)
+        chain = getattr(provider, "_providers", [provider])
+        meta["llm_chain"] = [f"{p.name}:{getattr(p, 'model', None)}" for p in chain]
+        meta["settings"].update(llm_provider=provider.name, llm_model=getattr(provider, "model", None))
+        templates = load_prompt_templates()
+        llm = LLMCaller(templates, settings.temperature, settings.max_context_chars, settings.control_query_chars)
+        guard_node = make_fast_nodes(settings, build_retriever(settings, collection, embedder, persistent=True), llm)[
+            "guard"
+        ]
+
+        def guard(q: str) -> dict[str, Any]:
+            with usage.run_scope(settings):
+                return dict(guard_node(build_initial_state(q)))
+
+        rows = run_guardrails(items, guard, args.sleep)
+        keys = ["refusal_correct", "wrongly_refused"]
     else:
         from legal_rag.agent.graph import create_agentic_rag_graph, run_query
         from legal_rag.agent.state import build_initial_state
@@ -539,7 +607,7 @@ def main() -> None:
         ]
 
     meta["valid"] = True
-    if args.mode == "full":
+    if args.mode in ("full", "guardrails"):
         failed = sum(r["provider_error"] for r in rows)
         meta["provider_errors"] = failed
         meta["n_completed"] = len(rows)

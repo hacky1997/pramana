@@ -641,8 +641,8 @@ class MockProvider:
     def _answer(messages: Sequence[Message], task: str | None) -> str:
         user = messages[-1][1] if messages else ""
         question = _field(user, ("Query", "Original Query", "Question"))
-        if task == "agent_domain_checker":
-            return "LEGAL"
+        if task == "self_check_input":  # guardrails/config.yml: "Should it be blocked?"
+            return "No"
         if task == "agent_planner":
             return "SIMPLE"
         if task in {"agent_grader", "web_grader"}:

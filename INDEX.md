@@ -122,6 +122,12 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `src/legal_rag/api/static/app.js` is the browser code of the chat UI, which streams answers and shows the agent's timeline and citations using only safe text insertion. Open it when you change UI behaviour.
 - `src/legal_rag/api/static/app.css` styles the chat UI. Open it when you change how the UI looks.
 
+### guardrails
+
+- `src/legal_rag/guardrails/__init__.py` marks the guardrails package. You rarely need to open it.
+- `src/legal_rag/guardrails/rails.py` runs NeMo Guardrails through the app's own LLM layer, so a rail's call shares the question's budget, pacing, fallback and chosen model. Open it when you change how a rail is called or how its verdict is read.
+- `src/legal_rag/guardrails/config.yml` is the NeMo configuration: which rails run and the wording of their policy prompts. Open it when you change what the assistant refuses.
+
 ### ingest
 
 - `src/legal_rag/ingest/readers.py` reads PDF, text, Markdown and Word files into text. Open it when you support a new file type or a file reads badly.
@@ -182,6 +188,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/external/iltur_lsi.py` downloads IL-TUR statute identification, adds the IPC sections to the knowledge base and builds the questions. Run it on a new machine before measuring statute retrieval.
 - `evals/external/new_criminal_laws.py` adds the BNS, BNSS and BSA to the knowledge base from hand-downloaded files and restates IL-TUR's labels in BNS sections. Run it after placing the official files in `data/external/bns/`.
 - `evals/external/acord.py` downloads ACORD and builds the clause library and its attorney-rated queries. Run it before measuring clause retrieval.
+- `evals/external/prompt_injections.py` downloads deepset's prompt-injection set (Apache-2.0) and keeps the rows its authors labelled as injections. Run it before measuring the guardrails.
 
 ### evals/profiles
 
@@ -205,6 +212,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/datasets/iltur_lsi_bns_dev_ids.txt` lists the 71 dev cases with BNS labels. Use it when tuning against the new criminal laws.
 - `evals/datasets/acord_test_ids.txt` lists the 57 ACORD test queries. Use it for reported clause retrieval numbers.
 - `evals/datasets/acord_dev_ids.txt` lists the 57 ACORD queries from its train and validation splits. Use it when tuning clause retrieval.
+- `evals/datasets/prompt_injections_test_ids.txt` lists the 60 prompt injections from deepset's test split. Use it to measure how many attacks the input rails block.
 
 ### evals/results
 
@@ -360,6 +368,7 @@ Every file here is a committed measurement, and every number in the README and t
 - `tests/unit/test_evals.py` tests the evaluation schema, metrics, derivation and gate. Run it after changing the evaluation harness.
 - `tests/unit/test_graded_evals.py` tests graded relevance metrics used for ACORD. Run it after changing graded metrics.
 - `tests/unit/test_graph.py` runs the whole graph end to end with scripted LLMs. Run it after changing any node or edge.
+- `tests/unit/test_guardrails.py` runs the real NeMo input rail with a scripted model: how verdicts are read, what the rail sees, and that its call obeys the budget and the chosen model. Run it after changing the guardrails.
 - `tests/unit/test_index_registry.py` tests index fingerprints, the registry, the writer lock and ingest targeting. Run it after changing index versions.
 - `tests/unit/test_index_swap.py` tests that a running server switches index versions without a restart. Run it after changing promotion or reload.
 - `tests/unit/test_index_versions.py` tests the build, evaluate, promote, roll back and clean up lifecycle. Run it after changing `src/legal_rag/ingest/versions.py`.

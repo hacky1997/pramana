@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from legal_rag.agent.answer import NOT_FOUND, UNAVAILABLE_MSG, UNVERIFIED_MSG, check_citations
+from legal_rag.agent.fast_path import GUARD_UNAVAILABLE_MSG, REFUSAL_MSG
 from legal_rag.agent.graph import create_agentic_rag_graph, run_query
 from legal_rag.agent.state import build_initial_state
 from legal_rag.llm.prompts import load_prompt_templates
@@ -28,11 +29,12 @@ def test_fast_path_with_mock_answers_with_valid_citation(config, collection):
     assert final["llm_provider"] == "mock" and not final["error"]
 
 
-def test_off_topic_is_refused_without_retrieval(config, collection, scripted):
-    p = scripted(replies={"agent_domain_checker": "OFF_TOPIC"})
+def test_a_blocked_question_is_refused_without_retrieval(config, collection, scripted):
+    p = scripted(replies={"self_check_input": "Yes"})  # the input rail: "Should it be blocked?"
     final = _run(config, collection, "Best pizza topping?")
-    assert final["path"] == "refused" and "legal" in final["generation"]
-    assert p.calls == ["agent_domain_checker"]
+    assert final["path"] == "refused" and final["generation"] == REFUSAL_MSG
+    assert final["guard_verdict"] == "blocked" and final["guard_rail"] == "self check input"
+    assert p.calls == ["self_check_input"]
 
 
 def test_request_params_reach_the_graph(config, collection):
@@ -166,7 +168,8 @@ def test_verifier_rejection_feeds_back_into_second_draft(config, collection, scr
 def test_graph_reaches_end_when_every_llm_call_fails(config, collection, scripted):
     scripted(fail_all=True)
     final = _run(config, collection, "How can a party terminate the agreement?")
-    assert final["domain_check"] == "LEGAL"  # failure must not masquerade as OFF_TOPIC
+    # The input rail could not run: fails closed, and says so rather than calling the question off-topic.
+    assert final["guard_verdict"] == "error" and final["generation"] == GUARD_UNAVAILABLE_MSG
     assert final["error"] and final["generation"]
     assert final["verdict"] in {"unverified", "no_answer"}
 
@@ -182,7 +185,7 @@ def test_llm_call_budget_is_enforced(collection, scripted):
 
 
 def test_llm_outage_is_not_reported_as_not_found(collection, scripted):
-    scripted(fail_all=True)
+    scripted(fail_all=True, replies={"self_check_input": "No"})  # the input rail passes; everything after fails
     final = _run(make_settings(), collection, "Compare force majeure and frustration of purpose")
     assert final["path"] == "agent"
     assert final["generation"] == UNAVAILABLE_MSG  # not "Not found in the provided documents."
@@ -196,18 +199,20 @@ HISTORY = (
 )
 
 
-def test_follow_up_is_rewritten_to_a_standalone_question_before_guard_and_retrieval(config, collection, scripted):
+def test_follow_up_is_rewritten_and_the_guard_judges_it_with_the_conversation(config, collection, scripted):
     seen = {}
 
-    def guard(user_text):
-        seen["guard"] = user_text
-        return "LEGAL"
+    def guard(prompt):
+        seen["guard"] = prompt
+        return "No"
 
     standalone = "What is the punishment for cheating under Section 420 IPC?"
-    p = scripted(replies={"agent_contextualizer": standalone, "agent_domain_checker": guard})
+    p = scripted(replies={"agent_contextualizer": standalone, "self_check_input": guard})
     final = _run(config, collection, "And the punishment?", chat_history=HISTORY)
-    assert p.calls[:2] == ["agent_contextualizer", "agent_domain_checker"]
-    assert final["current_query"] == standalone and standalone in seen["guard"]
+    assert p.calls[:2] == ["agent_contextualizer", "self_check_input"]
+    assert final["current_query"] == standalone
+    # A rewrite can lose the topic (trace 4b0c37, 2026-12-08), so the guard reads what was typed and the history.
+    assert 'Latest message: "And the punishment?"' in seen["guard"] and "Section 420 IPC cover" in seen["guard"]
     assert final["original_query"] == "And the punishment?"  # the answer still addresses what was asked
 
 

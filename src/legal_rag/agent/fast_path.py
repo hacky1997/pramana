@@ -15,6 +15,7 @@ from typing import Any
 from legal_rag.agent.common import LLMCaller, parse_yes_no
 from legal_rag.agent.router import planner_route, rule_route
 from legal_rag.agent.state import AgenticRAGState
+from legal_rag.guardrails.rails import InputGuard
 from legal_rag.obs.logging import get_logger
 from legal_rag.retrieval.retriever import Retriever
 from legal_rag.retrieval.search import RetrievedChunk, hybrid_retrieve, rerank_bm25, retrieve
@@ -25,6 +26,15 @@ logger = get_logger(__name__)
 Node = Callable[[AgenticRAGState], dict[str, Any]]
 
 SHORT_STYLES = {"one_word", "one_sentence", "short"}
+
+REFUSAL_MSG = (
+    "I can't help with that. I answer questions about the law, legal rights, contracts and court "
+    "procedure; please ask one of those."
+)
+GUARD_UNAVAILABLE_MSG = (
+    "The safety check could not run because the language model is unavailable, so I couldn't answer. "
+    "Please try again later."
+)
 
 # ─────────────────────────── query understanding ─────────────────────────────
 
@@ -77,15 +87,6 @@ def _infer_top_k(template_name: str, answer_style: str, default: int) -> int:
 
 
 # ─────────────────────────── output parsing ──────────────────────────────────
-
-
-def _parse_domain(text: str) -> str:
-    t = (text or "").upper()
-    if re.search(r"\bOFF[_\s-]?TOPIC\b", t):
-        return "OFF_TOPIC"
-    # DECISION: unparseable verdicts default to LEGAL, wrongly refusing a legal
-    # question is worse than running retrieval on an off-topic one.
-    return "LEGAL"
 
 
 def _asked_reference_kind(question: str) -> str | None:
@@ -158,6 +159,7 @@ def _err(err: str | None) -> dict[str, Any]:
 def make_fast_nodes(config: Settings, retriever: Retriever, llm: LLMCaller) -> dict[str, Node]:
     top_n = config.generator_top_n
     collection, embedder = retriever.collection, retriever.embedder
+    input_guard = InputGuard(config.control_max_tokens, config.control_query_chars)
 
     def contextualize(state: AgenticRAGState) -> dict[str, Any]:
         """Rewrite a follow-up into a standalone question for retrieval (the usual
@@ -174,18 +176,16 @@ def make_fast_nodes(config: Settings, retriever: Retriever, llm: LLMCaller) -> d
         return {"current_query": standalone, **_err(r.error)}
 
     def guard(state: AgenticRAGState) -> dict[str, Any]:
-        # The standalone form: "And the penalty?" alone gives the classifier nothing to go on.
-        query = state.get("current_query") or state["original_query"]
-        r = llm("domain_checker", "agent_domain_checker", query, max_tokens=config.control_max_tokens)
-        return {"domain_check": _parse_domain(r.text or ""), **_err(r.error)}
+        # What the user typed, with the conversation before it: the rewritten standalone form can
+        # lose the topic of a follow-up ("then what is the clause of that?").
+        v = input_guard.check(state["original_query"], state.get("chat_history") or "")
+        out: dict[str, Any] = {"guard_verdict": v.status, "guard_rail": v.rail or ""}
+        return {**out, **_err(f"guard: {v.detail}" if v.detail else None)}
 
     def refuse(state: AgenticRAGState) -> dict[str, Any]:
-        return {
-            "path": "refused",
-            "generation": "I'm sorry, but your question does not appear to be related to the legal domain. "
-            "Please ask a legal question.",
-            "verdict": "no_answer",
-        }
+        if state.get("guard_verdict") == "error":  # fails closed: no answer without the input check
+            return {"path": "refused", "generation": GUARD_UNAVAILABLE_MSG, "verdict": "unverified"}
+        return {"path": "refused", "generation": REFUSAL_MSG, "verdict": "no_answer"}
 
     def policy(state: AgenticRAGState) -> dict[str, Any]:
         template = state.get("template_name") or "default_qa"

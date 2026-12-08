@@ -35,7 +35,9 @@ class AgenticRAGState(TypedDict, total=False):
     profile_id: str
 
     # ── routing ───────────────────────────────────────────────────────────
-    domain_check: Literal["LEGAL", "OFF_TOPIC", ""]
+    # The input rails (guardrails/rails.py): passed; blocked; error = they could not run (fails closed).
+    guard_verdict: Literal["passed", "blocked", "error", ""]
+    guard_rail: str  # the NeMo flow that blocked, e.g. "self check input"
     answer_style: Literal["normal", "one_word", "one_sentence", "short", "brief_reasoning", "structured"]
     path: Path
     route_reason: str
@@ -92,7 +94,8 @@ def build_initial_state(
         "chat_history": chat_history,
         "session_id": session_id,
         "profile_id": profile_id,
-        "domain_check": "",
+        "guard_verdict": "",
+        "guard_rail": "",
         "path": "",
         "route_reason": "",
         "grader_decision": "",

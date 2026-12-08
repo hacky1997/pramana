@@ -48,19 +48,19 @@ def test_routing_calls_see_a_trimmed_question_the_answer_sees_all(monkeypatch):
 
     def fake(messages, max_tokens, temperature, task=None):
         seen[task] = messages[-1][1]
-        return "LEGAL"
+        return "SIMPLE"
 
     monkeypatch.setattr("legal_rag.agent.common.generate_answer", fake)
     templates = {
-        "agent_domain_checker": {"system_prompt": "s", "user_template": "{question}"},
+        "agent_planner": {"system_prompt": "s", "user_template": "{question}"},
         "default_qa": {"system_prompt": "s", "user_template": "{context}\n{question}"},
     }
     facts = "FACTS-START " + "the accused " * 2000 + " FACTS-END"
     llm = LLMCaller(templates, 0.0, 50_000, control_query_chars=600)
-    llm("guard", "agent_domain_checker", facts)
+    llm("route", "agent_planner", facts)
     llm("answer", "default_qa", facts, "ctx")
-    assert len(seen["agent_domain_checker"]) < 700
-    assert seen["agent_domain_checker"].startswith("FACTS-START") and seen["agent_domain_checker"].endswith("FACTS-END")
+    assert len(seen["agent_planner"]) < 700
+    assert seen["agent_planner"].startswith("FACTS-START") and seen["agent_planner"].endswith("FACTS-END")
     assert facts in seen["default_qa"]
 
 

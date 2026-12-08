@@ -16,7 +16,7 @@ request ─► │ guard ─OFF_TOPIC→ refuse                                 
 
 | Stage | What it does | LLM calls |
 |---|---|---|
-| guard | domain check (legal vs off-topic); unparseable → legal | 1 |
+| guard | NeMo Guardrails input rail (`guardrails/`): blocks off-topic messages, prompt injections and requests for help with a crime, judged with the conversation; an unreadable verdict or a failed call refuses (fails closed) | 1 |
 | policy | answer style, retrieval mode, top-k, deterministic | 0 |
 | route | rules first (short answer / single provision → fast; comparison, several provisions or cases → agent); LLM planner only if rules can't decide | 0–1 |
 | fast path | hybrid retrieval → grader → ≤1 query rewrite → escalate to agent | 1–3 |
