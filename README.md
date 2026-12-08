@@ -97,6 +97,12 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261207-095540-d1cdcbc-retrieval-scoped-R5-iltur-unfiltered-scoped` | scoped | 0% | 1% | 2% | 0.00 |
 | *most-cited sections, no retrieval* | – | 10% | 29% | 40% | 0.03 |
 
+**Real knowledge base: end to end** (LegalBench-RAG questions through the whole system; grounding is measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was written from; *cites wrong doc* = an answer citing a passage from another document than the one asked about)
+
+| run | items | LLM | evidence doc hit | evidence recall | cites wrong doc | answered | budget stops | prompt tokens (mean) | LLM calls (mean) | p50 / p95 latency |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `20261208-081421-fb93fc9-full-scoped-E1-lbrag-full-gemini` | 60 | gemini: gemini-3.5-flash-lite | 97% | 57% | 5% | 73% | 37% | 12.8k | 8.3 | 47.9s / 123.0s |
+
 **Synthetic demo corpus: retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
 
 | run | embedding model | retriever | chunks | hit@1 | hit@5 | MRR | factual hit@1 | factual hit@5 |
@@ -186,8 +192,9 @@ All settings are environment variables (or `.env`), typed and validated in
 - Finding the statute that applies to a set of facts does not work yet. On IL-TUR, retrieval
   finds 6% of the cited sections in its top 10, while simply guessing the most-cited sections finds
   40% (see the statute retrieval table above).
-- Answer quality on the real knowledge base has no valid end-to-end measurement yet; the numbers
-  above for real documents are retrieval only.
+- Answer quality on the real knowledge base rests on one valid end-to-end run: 60 LegalBench-RAG
+  questions with Gemini (table above). 37% of those questions hit the per-question LLM budget
+  before finishing, and the Groq run and the IL-TUR end-to-end run are still pending.
 - One instance only: rate limits, the ingest queue, Chroma and conversation memory live in one
   process.
 - The configured LLMs (Groq, with Gemini as fallback) are free tiers. They rate-limit under load,
