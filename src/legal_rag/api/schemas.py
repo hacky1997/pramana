@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from legal_rag.settings import get_settings
+from legal_rag.settings import HostedProvider, get_settings
 
 _S = get_settings()
 
@@ -19,6 +19,8 @@ class ChatRequest(BaseModel):
     template_name: TemplateName = "default_qa"
     hybrid: bool = False
     rerank: bool = False
+    # Answer with this provider alone (no fallback); None: the configured provider and fallbacks.
+    llm_provider: HostedProvider | None = None
     # Opaque id returned by a previous response; enables follow-up questions.
     session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
 

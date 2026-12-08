@@ -19,12 +19,14 @@ if it were output) and runs each call inside ``meter.llm_call``, which accounts 
 
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import threading
 import time
 import typing
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
@@ -766,6 +768,9 @@ class FallbackProvider:
 
 _provider: LLMProvider | None = None
 _provider_lock = threading.Lock()
+# A provider the caller chose for one request (API: ChatRequest.llm_provider), built once per name.
+_chosen: contextvars.ContextVar[LLMProvider | None] = contextvars.ContextVar("llm_chosen", default=None)
+_named: dict[str, LLMProvider] = {}
 
 
 def _build_named(choice: str, config: Settings) -> LLMProvider:
@@ -826,9 +831,35 @@ def build_provider(config: Settings) -> LLMProvider:
     return FallbackProvider(chain, config.llm_fallback_cooldown_s)
 
 
+def available_providers(config: Settings) -> list[str]:
+    """The hosted providers with a key: the ones a request may choose."""
+    return [n for n in HOSTED_PROVIDERS if config.provider_spec(typing.cast(HostedProvider, n)).api_key]
+
+
+@contextmanager
+def use_provider(name: str | None, config: Settings) -> Iterator[None]:
+    """Within the block (this context only), ``get_provider`` returns the named provider alone,
+    without the fallback chain, so the answer comes from the model the user chose. None: the
+    configured provider and its fallbacks."""
+    if name is None:
+        yield
+        return
+    with _provider_lock:
+        if name not in _named:
+            _named[name] = _build_named(name, config)
+        chosen = _named[name]
+    token = _chosen.set(chosen)
+    try:
+        yield
+    finally:
+        _chosen.reset(token)
+
+
 def get_provider(config: Settings | None = None) -> LLMProvider:
-    """Return the process-wide provider, building it on first use."""
+    """Return the provider chosen for this request, else the process-wide one (built on first use)."""
     global _provider
+    if (chosen := _chosen.get()) is not None:
+        return chosen
     with _provider_lock:
         if _provider is None:
             _provider = build_provider(config or get_settings())
@@ -840,3 +871,4 @@ def set_provider(provider: LLMProvider | None) -> None:
     global _provider
     with _provider_lock:
         _provider = provider
+        _named.clear()

@@ -19,6 +19,10 @@
     <div class="row g-3">
         <aside class="col-lg-2">
             <div class="card card-body small">
+                <label class="form-label" for="llm_provider">Model</label>
+                <select id="llm_provider" class="form-select form-select-sm mb-3">
+                    <option value="">Server default</option>
+                </select>
                 <label class="form-label" for="template_name">Answer style</label>
                 <select id="template_name" class="form-select form-select-sm mb-3">
                     <option value="default_qa">Concise answer</option>
@@ -39,7 +43,7 @@
         <main class="col-lg-6">
             <div id="chat" class="chat card card-body mb-2">
                 <p class="text-muted text-center my-5" id="welcome">
-                    Ask about the indexed case files and doctrine notes. Answers cite their sources:
+                    Ask a legal question about the indexed documents. Answers cite their sources:
                     click a <span class="cite-chip">[1]</span> to read it.
                 </p>
             </div>

@@ -16,7 +16,7 @@ from legal_rag.agent.graph import create_agentic_rag_graph, run_query, stream_qu
 from legal_rag.agent.state import build_initial_state
 from legal_rag.api.schemas import ChatRequest
 from legal_rag.llm.prompts import load_prompt_templates
-from legal_rag.llm.providers import get_provider
+from legal_rag.llm.providers import get_provider, use_provider
 from legal_rag.memory.store import MemoryManager
 from legal_rag.obs.logging import get_logger
 from legal_rag.obs.tracing import TraceInfo
@@ -229,9 +229,10 @@ class RAGService:
             raise RuntimeError("RAG Service is not initialized yet.")
         state, session_id, memory = self.prepare(req, principal)
         t0 = time.perf_counter()
-        final = run_query(
-            self.current().agent_app, state, self.config, self.trace(principal, session_id, request_id, "chat")
-        )
+        with use_provider(req.llm_provider, self.config):
+            final = run_query(
+                self.current().agent_app, state, self.config, self.trace(principal, session_id, request_id, "chat")
+            )
         self.remember(memory, req.query, final)
         return self.to_response(final, time.perf_counter() - t0, request_id, session_id)
 
@@ -257,8 +258,9 @@ class RAGService:
         def work() -> None:
             t0 = time.perf_counter()
             try:
-                final = stream_query(agent_app, state, config, emit, cancelled=stop.is_set,
-                                     trace=self.trace(principal, session_id, request_id, "stream"))  # fmt: skip
+                with use_provider(req.llm_provider, config):
+                    final = stream_query(agent_app, state, config, emit, cancelled=stop.is_set,
+                                         trace=self.trace(principal, session_id, request_id, "stream"))  # fmt: skip
                 self.remember(memory, req.query, final)
                 emit("final", self.to_response(final, time.perf_counter() - t0, request_id, session_id))
             except Exception:

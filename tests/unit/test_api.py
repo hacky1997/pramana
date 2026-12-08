@@ -134,6 +134,17 @@ def test_chunks_and_readiness(api, monkeypatch):
     assert client.post("/chat", json={"query": "hello"}).status_code == 503
 
 
+def test_a_question_may_name_a_provider_that_has_a_key(api, monkeypatch):
+    client, calls = api
+    monkeypatch.setattr(app_mod, "available_providers", lambda cfg: ["gemini"])
+    assert client.post("/chat", json={"query": "hi", "llm_provider": "nope"}).status_code == 422
+    r = client.post("/chat", json={"query": "hi", "llm_provider": "groq"})
+    assert r.status_code == 422 and "no API key" in r.json()["detail"] and not calls
+    assert client.post("/chat", json={"query": "hi", "llm_provider": "gemini"}).status_code == 200
+    assert calls["body"].llm_provider == "gemini"
+    assert client.get("/ready").json()["llm_providers"] == ["gemini"]
+
+
 def test_metrics_endpoint(api):
     client, _ = api
     body = client.get("/metrics").text

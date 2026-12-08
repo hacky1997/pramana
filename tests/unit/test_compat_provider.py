@@ -12,7 +12,16 @@ import openai
 import pytest
 
 from legal_rag.llm import meter, usage
-from legal_rag.llm.providers import LLMError, OpenAICompatProvider, build_provider
+from legal_rag.llm.providers import (
+    LLMError,
+    MockProvider,
+    OpenAICompatProvider,
+    available_providers,
+    build_provider,
+    get_provider,
+    set_provider,
+    use_provider,
+)  # fmt: skip
 from tests.unit.fakes import make_settings
 
 
@@ -131,6 +140,22 @@ def test_build_provider_uses_settings_endpoint():
     p = build_provider(cfg)
     assert isinstance(p, OpenAICompatProvider) and p.name == "gemini" and p.model == "gemini-x"
     assert str(p._client.base_url).startswith("https://generativelanguage.googleapis.com")
+
+
+def test_a_request_can_choose_a_keyed_provider_which_answers_alone():
+    cfg = make_settings(llm_provider="groq", groq_api_key="k", google_api_key="k", llm_fallback_providers=["groq"])
+    assert available_providers(cfg) == ["groq", "gemini"]
+    default = MockProvider()
+    set_provider(default)
+    try:
+        with use_provider("gemini", cfg):
+            chosen = get_provider()
+            assert isinstance(chosen, OpenAICompatProvider) and chosen.name == "gemini"  # alone: no fallback chain
+        assert get_provider() is default  # only inside the block
+        with use_provider(None, cfg):
+            assert get_provider() is default
+    finally:
+        set_provider(None)
 
 
 def test_pacing_spaces_requests(monkeypatch):

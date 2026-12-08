@@ -116,6 +116,7 @@ async function ask(query) {
   const topK = Number($("top_k").value);
   const body = { query, template_name: $("template_name").value };
   if (topK > 0) body.top_k = topK;
+  if ($("llm_provider").value) body.llm_provider = $("llm_provider").value;
   if (sessionId) body.session_id = sessionId;
 
   try {
@@ -189,6 +190,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     const r = await fetch("/ready");
     const info = await r.json();
-    setStatus(r.ok ? `ready · ${info.llm_provider} · ${info.indexed_chunks} chunks` : "loading…", r.ok ? "success" : "secondary");
+    setStatus(r.ok ? `ready · ${info.indexed_chunks} chunks` : "loading…", r.ok ? "success" : "secondary");
+    // "Server default" keeps the configured provider and its fallbacks; a named one answers alone.
+    $("llm_provider").options[0].textContent = `Server default (${info.llm_provider}, with fallback)`;
+    for (const name of info.llm_providers || []) $("llm_provider").appendChild(el("option", "", name)).value = name;
   } catch (_) { setStatus("offline", "danger"); }
 });

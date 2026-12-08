@@ -21,6 +21,7 @@ from legal_rag.api.bodylimit import BodyLimitMiddleware
 from legal_rag.api.ratelimit import TokenBucket
 from legal_rag.api.schemas import ChatRequest, ChatResponse, ChunkOut
 from legal_rag.api.service import rag_service
+from legal_rag.llm.providers import available_providers
 from legal_rag.obs import metrics, tracing
 from legal_rag.obs.logging import bind_request, configure_logging, get_logger, warn_removed_settings
 from legal_rag.settings import get_settings
@@ -93,6 +94,11 @@ def _ready() -> None:
         raise HTTPException(status_code=503, detail="Service is still loading models.")
 
 
+def _check_provider(body: ChatRequest) -> None:
+    if body.llm_provider is not None and body.llm_provider not in available_providers(_S):
+        raise HTTPException(status_code=422, detail=f"LLM provider {body.llm_provider!r} has no API key configured.")
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def ui(request: Request) -> Response:
     return templates.TemplateResponse(request=request, name="index.html", context={"auth": _S.auth_mode != "none"})
@@ -102,6 +108,7 @@ async def ui(request: Request) -> Response:
 @app.post("/chat", response_model=ChatResponse)
 def chat(body: ChatRequest, request: Request, who: str = Depends(caller)) -> dict[str, object]:
     _ready()
+    _check_provider(body)
     try:
         return rag_service.chat(body, who, request.state.request_id)
     except (RuntimeError, ValueError, KeyError) as exc:
@@ -113,6 +120,7 @@ def chat(body: ChatRequest, request: Request, who: str = Depends(caller)) -> dic
 def chat_stream(body: ChatRequest, request: Request, who: str = Depends(caller)) -> StreamingResponse:
     """Same as /chat, as server-sent events: meta, step*, token*, reset?, then final | error."""
     _ready()
+    _check_provider(body)
     return StreamingResponse(
         rag_service.stream(body, who, request.state.request_id),
         media_type="text/event-stream",
@@ -143,6 +151,7 @@ async def ready() -> JSONResponse:
     body = {
         "ready": rag_service.is_ready,
         "llm_provider": rag_service.provider_name or None,
+        "llm_providers": available_providers(_S),  # the ones a request may choose (ChatRequest.llm_provider)
         "embedding_model": rag_service.embedding_model or None,
         "index": rag_service.index_name or None,
         "indexed_chunks": rag_service.collection_size,
