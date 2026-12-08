@@ -1,4 +1,6 @@
-# Agentic Legal RAG
+# Pramana
+
+*Pramāṇa*, Sanskrit for a valid means of knowledge: an answer is only as good as the source that proves it.
 
 Question answering over a collection of legal documents, contracts, merger agreements, NDAs,
 privacy policies and statutes, with **cited, verified answers**. Simple questions take a cheap retrieval path; comparisons and
@@ -195,3 +197,22 @@ All settings are environment variables (or `.env`), typed and validated in
 - The demo corpus in `data/corpus/` is synthetic, and some of its case headings don't match their
   text. It exists for the quick start and CI, not for judging quality.
 - Answers are research aids, not legal advice.
+
+## Licence and data
+
+The code is licensed under the [Apache License 2.0](LICENSE).
+
+The datasets are not included. The scripts in `evals/external/` download them from their
+publishers, and only the ids of the items used are committed. Each keeps its own licence:
+
+| data | licence |
+|---|---|
+| LegalBench-RAG (CUAD, MAUD, ContractNLI) | CC BY 4.0 |
+| LegalBench-RAG (PrivacyQA) | the PrivacyQA release terms |
+| ACORD | CC BY 4.0 |
+| IL-TUR | CC BY-NC-SA 4.0, non-commercial |
+| BNS, BNSS and BSA texts | Government of India publications, downloaded by hand from India Code and the Gazette |
+
+The statute classifier (`data/models/statute_classifier.joblib`) is trained on IL-TUR, so it
+inherits IL-TUR's non-commercial licence. It is not committed; build it with
+`python -m evals.external.iltur_lsi --train-classifier`.

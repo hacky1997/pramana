@@ -27,6 +27,22 @@ jobs:
       - name: Tests (offline)
         run: uv run pytest --cov=legal_rag --cov-report=term-missing
 
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the whole history, not only the last commit
+      - name: gitleaks
+        env: { V: 8.30.1 }
+        run: |
+          base=https://github.com/gitleaks/gitleaks/releases/download/v$V
+          curl -sSfLO "$base/gitleaks_${V}_linux_x64.tar.gz" -O "$base/gitleaks_${V}_checksums.txt"
+          sha256sum --check --ignore-missing "gitleaks_${V}_checksums.txt"
+          tar -xzf "gitleaks_${V}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git . --redact --no-banner
+
   retrieval-eval:
     # Deterministic quality gate: rebuild the index from the corpus and compare retrieval
     # metrics with the committed baseline. No API keys needed.

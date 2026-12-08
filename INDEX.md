@@ -9,6 +9,9 @@ Last full review: 2026-12-08.
 - `README.md` is the front page of the project and explains what the system does, how to start it, the generated results tables and the configuration table. Read it first when you are new to the project or want the headline numbers.
 - `AGENTS.md` holds the binding rules for any AI coding agent in this repo, including the project facts, the planning block required before code, the end-of-task report and the log of decisions. Read it before you change anything, and add a row to its decisions section when a design choice is made.
 - `CLAUDE.md` contains general behaviour guidelines for coding agents (think first, keep changes small, verify against goals). Read it together with AGENTS.md, which wins where the two differ.
+- `LICENSE` is the Apache License 2.0 text, the licence of the code. Check it before reusing the code elsewhere; the datasets keep their own licences, listed in the README.
+- `SECURITY.md` explains how to report a vulnerability privately and how the project keeps secrets out of git, logs and traces. Read it before reporting a security problem.
+- `CONTRIBUTING.md` lists the setup commands, the checks a pull request must pass and the rules that keep the measurements trustworthy. Read it before opening a pull request.
 - `INDEX.md` is this file, a map of every file with a description and a reason to open it. Use it when you are looking for where something lives, and update it whenever you add, move or remove a file.
 - `PROJECT_OBJECTIVE.md` states the project's goal, its current state, the scale it should grow to and its design principles. Read it to understand what the project is aiming for.
 - `pyproject.toml` declares the Python package, its dependencies and optional extras, the `legal-rag` command, and the settings for ruff, mypy and pytest. Edit it when you add a dependency or change a tool setting.
@@ -22,7 +25,7 @@ Last full review: 2026-12-08.
 
 ## .github
 
-- `.github/workflows/ci.yml` is the continuous integration pipeline that runs lint, type checks and the test suite, then ingests the demo corpus and checks that the README results are up to date. It runs only once the repository is pushed to GitHub, which has not happened yet.
+- `.github/workflows/ci.yml` is the continuous integration pipeline that runs lint, type checks and the test suite, scans the whole git history for secrets with gitleaks, then ingests the demo corpus, applies the retrieval quality gate and checks that the README results are up to date. It runs on every push to main and every pull request.
 - `.github/dependabot.yml` asks Dependabot for weekly Python dependency updates and monthly GitHub Actions and Docker image updates. It takes effect once the repository is on GitHub.
 
 ## .claude (Claude Code project settings)

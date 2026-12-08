@@ -3,6 +3,8 @@ name = "legal-rag"
 version = "0.2.0"
 description = "Agentic RAG over a legal corpus: hybrid router, tool-calling agent, grounded citations."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "torch>=2.1",
