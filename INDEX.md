@@ -10,9 +10,7 @@ Last full review: 2026-12-08.
 - `AGENTS.md` holds the binding rules for any AI coding agent in this repo, including the project facts, the planning block required before code, the end-of-task report and the log of decisions. Read it before you change anything, and add a row to its decisions section when a design choice is made.
 - `CLAUDE.md` contains general behaviour guidelines for coding agents (think first, keep changes small, verify against goals). Read it together with AGENTS.md, which wins where the two differ.
 - `INDEX.md` is this file, a map of every file with a description and a reason to open it. Use it when you are looking for where something lives, and update it whenever you add, move or remove a file.
-- `KNOWN_GAPS.md` is a short pointer saying that the gap list moved to the architecture review. Open it only if an old link sends you there; the real content is in `docs/engagement/02-architecture-review.md`.
-- `PROJECT_OBJECTIVE.md` is the original statement of the project goal and design philosophy from before the engagement. Read it for the background intent, but trust the engagement documents for the current state.
-- `Interface Prompt.txt` is an old prompt that asked an agent to add logging and a FastAPI UI to the earlier prototype, and it refers to files such as `main.py` that no longer exist. Use it only as history; it does not describe the current code.
+- `PROJECT_OBJECTIVE.md` states the project's goal, its current state, the scale it should grow to and its design principles. Read it to understand what the project is aiming for.
 - `pyproject.toml` declares the Python package, its dependencies and optional extras, the `legal-rag` command, and the settings for ruff, mypy and pytest. Edit it when you add a dependency or change a tool setting.
 - `uv.lock` pins the exact version of every dependency for reproducible installs. Regenerate it with `uv lock` after changing dependencies and never edit it by hand.
 - `Dockerfile` builds the production image in two stages, runs as a non-root user and includes a health check. Use it when you build or change the container.

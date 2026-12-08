@@ -181,8 +181,17 @@ All settings are environment variables (or `.env`), typed and validated in
 
 ## Known limitations
 
-- Single instance by design (in-process rate limiting, embedded Chroma, SQLite memory).
-- The corpus is small and partly synthetic; `data/corpus/synthetic/` contains documents whose case
-  headings don't always match their text.
-- Groq free tiers rate-limit hard; under load, requests slow down or hit the time budget.
+- Finding the statute that applies to a set of facts does not work yet. On IL-TUR, retrieval
+  finds 6% of the cited sections in its top 10, while simply guessing the most-cited sections finds
+  40% (see the statute retrieval table above).
+- Answer quality on the real knowledge base has no valid end-to-end measurement yet; the numbers
+  above for real documents are retrieval only.
+- One instance only: rate limits, the ingest queue, Chroma and conversation memory live in one
+  process.
+- The configured LLMs (Groq, with Gemini as fallback) are free tiers. They rate-limit under load,
+  and no provider here has a service-level agreement.
+- Citation precision is low by design: chunks are about 1,500 characters and the answering passage
+  is usually about 300.
+- The demo corpus in `data/corpus/` is synthetic, and some of its case headings don't match their
+  text. It exists for the quick start and CI, not for judging quality.
 - Answers are research aids, not legal advice.

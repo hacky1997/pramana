@@ -5,7 +5,11 @@ Build an agentic RAG system suitable for demonstrating production-oriented
 AI engineering and GenAI architecture capability.
 
 ## Current State
-The system currently operates on a relatively small document corpus.
+As of 2026-12-08 the system serves a knowledge base of 1,873 real documents (67,789 chunks):
+462 commercial contracts, 150 merger agreements, 95 NDAs and 7 privacy policies from
+LegalBench-RAG, the 100 IPC sections of IL-TUR, and the 1,059 sections of the BNS, BNSS and BSA.
+Measured results are in the README and in `docs/engagement/`; open problems are listed under
+"Known limitations" in the README.
 
 ## Future Target
 The architecture should be capable of evolving toward:
