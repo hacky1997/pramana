@@ -289,15 +289,20 @@ class _HostedChatAPI:
             error = exc
         # Drop the options each error names (Groq names one per error), or all if it names
         # none, until the request goes through. If it never does, they were not the cause.
-        kept = dict(optional)
+        # Only options an error named are dropped for good: an error that names none (a
+        # malformed tool call, say) may not be about them, so later requests still send them.
+        kept, blamed = dict(optional), False
         while kept:
             named = [k for k in kept if k in str(error)]
+            blamed = blamed or bool(named)
             kept = {k: v for k, v in kept.items() if k not in named} if named else {}
             try:
                 resp = self._send(kept, kwargs)
             except self._sdk.BadRequestError as exc:
                 error = exc
                 continue
+            if not blamed:
+                return resp
             logger.warning(
                 "%s model %s rejected %s; sending requests without them from now on (%s)",
                 self.name, self.model, sorted(set(optional) - set(kept)), error,
@@ -494,6 +499,9 @@ class OpenAICompatProvider(_HostedChatAPI):
 
     def _create(self, call: meter.Call, **kwargs: Any) -> Any:
         self._pace()
+        if self.name == "openai" and "max_tokens" in kwargs:
+            # OpenAI's current models reject max_tokens; max_completion_tokens works on all of them.
+            kwargs["max_completion_tokens"] = kwargs.pop("max_tokens")
         return super()._create(call, **kwargs)
 
 

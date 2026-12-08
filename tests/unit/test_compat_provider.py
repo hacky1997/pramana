@@ -546,3 +546,26 @@ def test_fallback_rests_a_provider_the_account_cannot_use(monkeypatch):
     clock["t"] += 61
     chain.complete([("user", "q")], 8, 0.0)
     assert broke.calls == 2  # tried again after the cooldown (credit may have been added)
+
+
+def test_openai_gets_max_completion_tokens_and_other_apis_max_tokens():
+    """OpenAI's current models reject max_tokens (seen live with gpt-5.4-mini, 2026-12-08)."""
+    p, fake = _provider(_resp("ok"))
+    p.name = "openai"
+    p.complete([("user", "q")], 8, 0.0)
+    p.complete_with_tools([{"role": "user", "content": "q"}], [], 8, 0.0)
+    assert all(c.get("max_completion_tokens") == 8 and "max_tokens" not in c for c in fake.calls)
+    p, fake = _provider(_resp("ok"))  # cerebras
+    p.complete([("user", "q")], 8, 0.0)
+    assert fake.calls[0]["max_tokens"] == 8 and "max_completion_tokens" not in fake.calls[0]
+
+
+def test_a_bad_request_naming_no_option_does_not_drop_the_options_for_later_requests(caplog):
+    """Seen live with Groq: a malformed tool call (400, names no option) made the provider stop
+    sending its reasoning options for good, because the retry without them happened to succeed."""
+    p, _ = _provider(None, effort="none")
+    script = _scripted(p, _status(openai.BadRequestError, 400, "tool call validation failed"), _resp("ok"))
+    assert p.complete([("user", "q")], 8, 0.0) == "ok"
+    p.complete([("user", "q")], 8, 0.0)
+    assert ["reasoning_effort" in c for c in script.calls] == [True, False, True]
+    assert p._optional == {"reasoning_effort": "none"} and "rejected" not in caplog.text
