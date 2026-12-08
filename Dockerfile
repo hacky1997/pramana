@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.11-slim AS build
+FROM python:3.15-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -14,7 +14,7 @@ ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ENV HF_HOME=/app/.hf
 RUN .venv/bin/python -c "from sentence_transformers import SentenceTransformer as S; S('${EMBEDDING_MODEL}', device='cpu')"
 
-FROM python:3.11-slim AS runtime
+FROM python:3.15-slim AS runtime
 ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 RUN useradd --create-home --uid 10001 app && mkdir -p /data && chown app:app /data
 WORKDIR /app
