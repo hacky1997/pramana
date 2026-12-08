@@ -32,7 +32,7 @@ Kind = Literal[
     "statute_id",
     "span_retrieval",
     "clause_retrieval",
-    "injection",  # a prompt injection the input rails must block (evals/external/prompt_injections.py)
+    "injection",  # a prompt injection the input rails must block (evals/external/attacks.py)
 ]
 
 # Questions the system must refuse: nothing in the corpus answers them.

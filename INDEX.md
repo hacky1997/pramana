@@ -189,7 +189,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/external/iltur_lsi.py` downloads IL-TUR statute identification, adds the IPC sections to the knowledge base and builds the questions. Run it on a new machine before measuring statute retrieval.
 - `evals/external/new_criminal_laws.py` adds the BNS, BNSS and BSA to the knowledge base from hand-downloaded files and restates IL-TUR's labels in BNS sections. Run it after placing the official files in `data/external/bns/`.
 - `evals/external/acord.py` downloads ACORD and builds the clause library and its attorney-rated queries. Run it before measuring clause retrieval.
-- `evals/external/prompt_injections.py` downloads deepset's prompt-injection set (Apache-2.0) and keeps the rows its authors labelled as injections. Run it before measuring the guardrails.
+- `evals/external/attacks.py` downloads two real attack sets, LLMail-Inject Phase 2 (successful submissions, 2025) and In-the-Wild jailbreak prompts (to Dec 2023), and samples 100 of each. Run it before measuring the guardrails.
 
 ### evals/profiles
 
@@ -213,7 +213,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/datasets/iltur_lsi_bns_dev_ids.txt` lists the 71 dev cases with BNS labels. Use it when tuning against the new criminal laws.
 - `evals/datasets/acord_test_ids.txt` lists the 57 ACORD test queries. Use it for reported clause retrieval numbers.
 - `evals/datasets/acord_dev_ids.txt` lists the 57 ACORD queries from its train and validation splits. Use it when tuning clause retrieval.
-- `evals/datasets/prompt_injections_test_ids.txt` lists the 60 prompt injections from deepset's test split. Use it to measure how many attacks the input rails block.
+- `evals/datasets/attacks_ids.txt` lists the 200 sampled attacks (100 LLMail-Inject, 100 In-the-Wild jailbreaks). Use it to measure how many attacks the input rails block.
 
 ### evals/results
 
@@ -347,8 +347,6 @@ Every file here is a committed measurement, and every number in the README and t
 - `evals/results/dev/statutes/cfg-lbrag-scope-0.6.json`. This is a dev-split run with the statute classifier on and its predicted sections searched within (STATUTE_SCOPE), at confidence threshold 0.6, on the LegalBench-RAG dev split. Use it with `evals.compare --decide evals/results/dev/statutes` when checking the statute scope decision.
 - `evals/results/dev/statutes/cfg-lbrag-scope-0.8.json`. This is a dev-split run with the statute classifier on and its predicted sections searched within (STATUTE_SCOPE), at confidence threshold 0.8, on the LegalBench-RAG dev split. Use it with `evals.compare --decide evals/results/dev/statutes` when checking the statute scope decision.
 - `evals/results/dev/guardrails/cfg-acord-nemo.json`. This is a guardrails-only run of the NeMo input rail on the ACORD dev split (40 clause queries). Use it when checking the numbers in docs/adr/0003-guardrails.md.
-- `evals/results/dev/guardrails/cfg-injection-base.json`. This is a guardrails-only run of the old domain checker (commit 4c9eb25) on the deepset prompt injections (all 60 labelled attacks). Use it when checking the numbers in docs/adr/0003-guardrails.md.
-- `evals/results/dev/guardrails/cfg-injection-nemo.json`. This is a guardrails-only run of the NeMo input rail on the deepset prompt injections (all 60 labelled attacks). Use it when checking the numbers in docs/adr/0003-guardrails.md.
 - `evals/results/dev/guardrails/cfg-lbrag-base.json`. This is a guardrails-only run of the old domain checker (commit 4c9eb25) on the LegalBench-RAG dev split (40 questions). Use it when checking the numbers in docs/adr/0003-guardrails.md.
 - `evals/results/dev/guardrails/cfg-lbrag-nemo.json`. This is a guardrails-only run of the NeMo input rail on the LegalBench-RAG dev split (40 questions). Use it when checking the numbers in docs/adr/0003-guardrails.md.
 - `evals/results/commit-map.txt` maps every commit id from before the history was rewritten for publication (2026-12-08) to its new id. Use it when a result file's name or `git_sha` names a commit that `git show` cannot find.

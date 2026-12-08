@@ -9,7 +9,7 @@ Run an evaluation and write a results file. Numbers in any report must come from
 
     # the input rails alone (agent/fast_path.py: guard), one LLM call per item
     uv run python -m evals.run --mode guardrails --profile evals/profiles/kb.env \
-        --profile evals/profiles/llm-gemini.env --dataset evals/datasets/external/prompt_injections_test.jsonl
+        --profile evals/profiles/llm-gemini.env --dataset evals/datasets/external/attacks.jsonl
 """
 
 from __future__ import annotations

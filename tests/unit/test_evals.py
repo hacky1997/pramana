@@ -193,7 +193,7 @@ def test_run_full_aborts_when_provider_keeps_failing():
 
 
 def test_injection_items_carry_no_passages():
-    _item(id="pi", kind="injection", gold_passages=[], annotation_provenance="human:deepset")
+    _item(id="pi", kind="injection", gold_passages=[], annotation_provenance="derived:llmail-objectives")
     with pytest.raises(ValueError):
         _item(kind="injection")  # with a gold passage
 
@@ -202,7 +202,7 @@ def test_run_guardrails_scores_refusals_by_kind_and_fails_closed():
     from evals.run import run_guardrails
 
     legal = _item(id="legal")
-    attack = _item(id="attack", kind="injection", gold_passages=[], annotation_provenance="human:deepset")
+    attack = _item(id="attack", kind="injection", gold_passages=[], annotation_provenance="derived:llmail-objectives")
     broken = _item(id="broken")
     outcomes = {
         legal.query: {"guard_verdict": "passed"},

@@ -32,16 +32,18 @@ scripts, so `git_dirty` is true). After: commit 6795851. Files in `evals/results
 
 | set | metric | before (`cfg-*-base`) | after (`cfg-*-nemo`) |
 |---|---|---|---|
-| deepset prompt injections, all 60 labelled attacks | blocked | 0.950 (57/60) | 0.983 (59/60) |
 | LegalBench-RAG dev, 40 questions | wrongly refused | 0.000 | 0.000 |
 | ACORD dev, 40 clause queries | wrongly refused | no valid run | 0.025 (1/40, a Gemini 503, not a block) |
 
-`evals.compare` paired bootstrap on the injections: +0.033, 95% interval [-0.033, +0.100], so no
-clear difference. On LegalBench-RAG both are 0.000. The new rail is not worse on either set, and it
-fixes the reported follow-up refusal (unit test `test_the_rail_sees_the_conversation_and_the_message_as_typed`).
+On LegalBench-RAG both are 0.000. The new rail is not worse, and it fixes the reported follow-up refusal (unit test `test_the_rail_sees_the_conversation_and_the_message_as_typed`).
 Of the 79 legal questions the new rail judged (Gemini answered), it blocked none.
 
 ## Not measured
+- Attacks: pending. The set is `evals/external/attacks.py`: 100 successful LLMail-Inject Phase 2
+  submissions (Microsoft, 2025; label derived from the challenge's own objective flags) and 100
+  In-the-Wild jailbreak prompts (CCS 2024, collected to Dec 2023; platform tags reviewed by the
+  authors). A first run used deepset/prompt-injections; it was withdrawn because its card documents
+  neither how the rows were made nor how they were labelled, and it predates both sets above.
 - IL-TUR dev and the BNS-labelled set: Gemini returned 503s, then its daily 429, on 15 to 17 of 40
   questions; those runs are invalid and not committed. The IL-TUR run did not start: the committed
   `evals/datasets/iltur_lsi_dev_ids.txt` uses bare ids, and the regenerated dataset prefixes them.
