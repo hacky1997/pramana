@@ -5,7 +5,7 @@ description = "Agentic RAG over a legal corpus: hybrid router, tool-calling agen
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11.5,<3.14"
 dependencies = [
     "torch>=2.1",
     "transformers>=4.40",
