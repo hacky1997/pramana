@@ -37,3 +37,5 @@ logs/
 
 # Claude Code personal settings
 .claude/settings.local.json
+# Trained models (data/models/statute_classifier.joblib: derived from IL-TUR, CC BY-NC-SA; rebuild, never commit)
+data/models/
