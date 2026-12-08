@@ -34,6 +34,7 @@ LOCATION_FIELDS = frozenset({
     "corpus_dir", "vector_db_dir", "local_qwen_model_dir", "memory_db_path", "device",
     "log_level", "log_format", "log_file", "host", "port", "web_fetch_proxy",
     "langfuse_base_url", "langfuse_environment", "langfuse_sample_rate", "langfuse_capture_io",
+    "statute_classifier_path",
 })  # fmt: skip
 
 

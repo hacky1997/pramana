@@ -215,3 +215,62 @@ def test_rerank_orders_candidates_by_the_cross_encoder(kb, monkeypatch):
 
     off = mod.Retriever(base, col, EMB, lexical)
     assert all(h.score < 1.0 for h in off.search("punishment for an offence", 3))  # RRF scores: no rerank
+
+
+# ── statute classifier (retrieval/statutes.py) ───────────────────────────────
+
+FACTS = [  # synthetic fact patterns, two per section, worded nothing like the statutes
+    ("he promised to return the money but vanished after she handed it over", 0),
+    ("the buyer paid in advance, the seller never meant to deliver and disappeared", 0),
+    ("the accused struck the victim on the head with an axe and he died", 1),
+    ("she was found dead after he stabbed her repeatedly in the chest", 1),
+] * 3
+SECTION_DOCS = [["ipc/Section_420.txt"], ["ipc/Section_302.txt"]]
+
+
+@pytest.fixture()
+def classifier(tmp_path):
+    from legal_rag.retrieval import statutes
+
+    path = tmp_path / "statutes.joblib"
+    art = statutes.train([t for t, _ in FACTS], [[y] for _, y in FACTS], SECTION_DOCS, c=10.0)
+    statutes.save(art, path)
+    return path
+
+
+def test_the_classifier_ranks_the_section_the_facts_describe(classifier):
+    from legal_rag.retrieval.statutes import load
+
+    clf = load(classifier)
+    pred = clf.predict("he took her money promising to return it, then vanished", 2)
+    assert pred.sources == ["ipc/Section_420.txt", "ipc/Section_302.txt"] and pred.top_probability > 0.5
+    assert load(classifier) is clf  # loaded once per file version
+
+
+def test_a_sure_classifier_adds_its_sections_and_an_unsure_one_adds_nothing(kb, classifier):
+    cfg, col, _, _ = kb
+    facts = "he took her money promising to return it, then vanished"
+    on = cfg.model_copy(update={"statute_classifier": True, "statute_classifier_path": classifier,
+                                "statute_min_probability": 0.5, "statute_sections": 1})  # fmt: skip
+    r = Retriever(on, col, EMB, open_lexical(on, col, EMB))
+    hits = r.search(facts, 10)  # fused with the other lists: whether it ranks high enough is measured, not tested
+    assert r.last_explain.lists["statutes"] == 1 and r.last_explain.statute_probability > 0.5
+    assert "ipc/Section_420.txt" in {h.metadata["source"] for h in hits}
+
+    unsure = on.model_copy(update={"statute_min_probability": 1.0})
+    r = Retriever(unsure, col, EMB, open_lexical(unsure, col, EMB))
+    r.search(facts, 4)
+    assert r.last_explain.lists["statutes"] == 0
+
+    off = cfg  # the default: the classifier is not consulted at all
+    r = Retriever(off, col, EMB, open_lexical(off, col, EMB))
+    r.search(facts, 4)
+    assert "statutes" not in r.last_explain.lists and r.last_explain.statute_probability is None
+
+
+def test_first_chunks_follow_the_order_asked_and_skip_unknown_documents(kb):
+    cfg, col, _, _ = kb
+    lex = open_lexical(cfg, col, EMB)
+    got = lex.first_chunks(["ipc/Section_302.txt", "ipc/missing.txt", "ipc/Section_420.txt"])
+    assert [h.metadata["source"] for h in got] == ["ipc/Section_302.txt", "ipc/Section_420.txt"]
+    assert got[0].text.startswith("Section 302")

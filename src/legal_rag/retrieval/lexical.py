@@ -276,6 +276,23 @@ class LexicalIndex:
             got = self._db.execute(sql, args).fetchall()
         return [LexicalHit(cid, text, json.loads(meta), -float(s)) for cid, text, meta, s in got]
 
+    def first_chunks(self, sources: Sequence[str]) -> list[LexicalHit]:
+        """The opening chunk of each document, in the order of ``sources`` (documents not in the
+        index are skipped)."""
+        if not sources:
+            return []
+        sql = "SELECT chunk_id, text, meta, source FROM chunks WHERE source IN "
+        sql += f"({','.join('?' * len(sources))})"  # placeholders only; the values are bound
+        with self._lock:
+            rows = self._db.execute(sql, list(sources)).fetchall()
+        first: dict[str, tuple[int, LexicalHit]] = {}
+        for cid, text, meta, source in rows:
+            m = json.loads(meta)
+            start = int(m.get("start_char") or 0)
+            if source not in first or start < first[source][0]:
+                first[source] = (start, LexicalHit(cid, text, m, 0.0))
+        return [first[s][1] for s in sources if s in first]
+
     def find_documents(self, query: str, k: int, *, doc_types: Sequence[str] | None = None) -> list[str]:
         """Documents whose title or opening text best match the query's words (BM25)."""
         q = fts_query(query, self.max_terms)

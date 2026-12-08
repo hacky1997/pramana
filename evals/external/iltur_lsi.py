@@ -183,11 +183,54 @@ def prior_baseline() -> Path:
     return out
 
 
+def train_classifier(path: Path, c: float = 4.0) -> dict[str, Any]:
+    """Train the statute classifier (src/legal_rag/retrieval/statutes.py) on the train split, with the
+    dev and test cases left out, and save it to ``path``. Each label stands for its IPC document and,
+    when the BNS correspondence table is present (evals/external/new_criminal_laws.py), the BNS
+    sections it maps to. Returns the model's metadata. C=4.0 was not tuned: the first value tried,
+    measured once on the dev split."""
+    import hashlib
+
+    from legal_rag.retrieval import statutes
+
+    train = _read("train")
+    names: list[str] = json.loads(train.schema.metadata[b"huggingface"])["info"]["features"]["labels"][0]["names"]
+    held = {ln.strip() for f in (DEV_IDS, IDS) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()}
+    ids, texts, labels = (train.column(c_).to_pylist() for c_ in ("id", "text", "labels"))
+    keep = [i for i, x in enumerate(ids) if str(x) not in held]
+    sources = [[statute_file(n)] for n in names]
+    try:
+        from evals.external import new_criminal_laws as ncl
+
+        table = ncl.correspondence(ncl._checked("table"))
+        for s in sources:
+            s.extend(f"bns/Section_{n}.txt" for n in sorted(ncl.bns_of(s[0], table)))
+    except SystemExit as exc:  # the hand-downloaded table is not here: IPC documents only
+        print(f"no BNS mapping ({exc}); labels point at IPC sections only")
+    meta = {
+        "trained_on": f"{REPO}:lsi/train", "n_train": len(keep), "n_held_out": len(ids) - len(keep), "c": c,
+        "labels": len(names), "with_bns": any(len(s) > 1 for s in sources),
+        "held_out_sha256": hashlib.sha256("\n".join(sorted(held)).encode()).hexdigest(),
+    }  # fmt: skip
+    text = [" ".join(t) if isinstance(t, list) else t for t in texts]
+    artifact = statutes.train([text[i] for i in keep], [labels[i] for i in keep], sources, c=c, meta=meta)
+    statutes.save(artifact, path)
+    return meta
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-n", type=int, default=300, help="test items to sample (ignored if the ids file exists)")
     ap.add_argument("--prior", action="store_true", help="also write the most-cited-sections baseline")
+    ap.add_argument("--train-classifier", action="store_true",
+                    help="only train the statute classifier (STATUTE_CLASSIFIER_PATH) on the train split")  # fmt: skip
     args = ap.parse_args()
+    if args.train_classifier:
+        from legal_rag.settings import get_settings
+
+        out = get_settings().statute_classifier_path
+        print(f"statute classifier -> {out}: {train_classifier(out)}")
+        return
     items = build(args.n)
     print(f"{len(build_dev())} dev items (train split) -> {DEV_DATASET}")
     if args.prior:

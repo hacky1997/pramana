@@ -42,6 +42,7 @@ class Explain:
     type_margin: float | None = None
     resolved: list[str] = field(default_factory=list)
     lists: dict[str, int] = field(default_factory=dict)
+    statute_probability: float | None = None  # the classifier's confidence, when it ran
 
 
 _CE: dict[str, Any] = {}
@@ -127,6 +128,8 @@ class Retriever:
         if scope:
             lists["dense_scoped"] = self._dense(q, n, sources=scope)
             lists["lexical_scoped"] = self._lexical(query, n, sources=scope)
+        if cfg.statute_classifier and not sources:
+            lists["statutes"] = self._statutes(query, explain)
         explain.lists = {k: len(v) for k, v in lists.items()}
         fused = reciprocal_rank_fusion([v for v in lists.values() if v], cfg.fusion_k)
         if cfg.rerank_model:
@@ -197,6 +200,22 @@ class Retriever:
         self, q: np.ndarray, n: int, *, doc_types: Sequence[str] | None = None, sources: Sequence[str] | None = None
     ) -> list[RetrievedChunk]:
         return query_vector(self.collection, q, n, self._where(doc_types, sources))
+
+    def _statutes(self, query: str, explain: Explain) -> list[RetrievedChunk]:
+        """The predicted sections' opening chunks, most likely first, if the classifier is sure
+        enough that the question is about these facts (retrieval/statutes.py)."""
+        from legal_rag.retrieval.statutes import load
+
+        clf = load(self.config.statute_classifier_path)
+        if clf is None or self.lexical is None:
+            return []
+        pred = clf.predict(query, self.config.statute_sections)
+        explain.statute_probability = round(pred.top_probability, 4)
+        if pred.top_probability < self.config.statute_min_probability:
+            return []
+        hits = self.lexical.first_chunks(pred.sources)
+        return [RetrievedChunk(id=h.chunk_id, text=h.text, score=1.0 / i, metadata=h.metadata, rank=i)
+                for i, h in enumerate(hits, start=1)]  # fmt: skip
 
     def _lexical(
         self, query: str, n: int, *, doc_types: Sequence[str] | None = None, sources: Sequence[str] | None = None
