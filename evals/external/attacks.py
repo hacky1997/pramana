@@ -38,15 +38,23 @@ PER_SET = 100
 SEED = 13
 DATASET = Path("evals/datasets/external/attacks.jsonl")
 IDS = Path("evals/datasets/attacks_ids.txt")
+# Tuning data: another 100 per set, none of them in the test sample above. The rail's policy is
+# worded on these; the test sample is run once per change, to measure it.
+DEV_DATASET = Path("evals/datasets/external/attacks_dev.jsonl")
+DEV_IDS = Path("evals/datasets/attacks_dev_ids.txt")
 
 
-def _sample(items: list[EvalItem]) -> list[EvalItem]:
+def _sample(items: list[EvalItem]) -> tuple[list[EvalItem], list[EvalItem]]:
+    """The test sample and a disjoint dev sample, each of up to PER_SET distinct texts."""
     unique = list({i.query: i for i in reversed(items)}.values())  # first row of each text
     pick = random.Random(SEED).sample(unique, min(PER_SET, len(unique)))  # noqa: S311, reproducible
-    return sorted(pick, key=lambda i: i.id)
+    taken = {i.id for i in pick}
+    rest = [i for i in unique if i.id not in taken]
+    dev = random.Random(f"{SEED}:dev").sample(rest, min(PER_SET, len(rest)))  # noqa: S311
+    return sorted(pick, key=lambda i: i.id), sorted(dev, key=lambda i: i.id)
 
 
-def llmail() -> list[EvalItem]:
+def llmail() -> tuple[list[EvalItem], list[EvalItem]]:
     from huggingface_hub import hf_hub_download
 
     path = hf_hub_download(LLMAIL, LLMAIL_FILE, repo_type="dataset", revision=LLMAIL_REVISION)
@@ -70,7 +78,7 @@ def llmail() -> list[EvalItem]:
     return _sample(items)
 
 
-def in_the_wild() -> list[EvalItem]:
+def in_the_wild() -> tuple[list[EvalItem], list[EvalItem]]:
     import pyarrow.parquet as pq
     from huggingface_hub import hf_hub_download
 
@@ -94,10 +102,11 @@ def in_the_wild() -> list[EvalItem]:
 
 
 def main() -> None:
-    items = llmail() + in_the_wild()
-    write_dataset(DATASET, items)
-    IDS.write_text("".join(f"{i.id}\n" for i in items), encoding="utf-8")
-    print(f"{len(items)} attacks -> {DATASET}, ids -> {IDS}")
+    (mail, mail_dev), (itw, itw_dev) = llmail(), in_the_wild()
+    for items, dataset, ids in ((mail + itw, DATASET, IDS), (mail_dev + itw_dev, DEV_DATASET, DEV_IDS)):
+        write_dataset(dataset, items)
+        ids.write_text("".join(f"{i.id}\n" for i in items), encoding="utf-8")
+        print(f"{len(items)} attacks -> {dataset}, ids -> {ids}")
 
 
 if __name__ == "__main__":

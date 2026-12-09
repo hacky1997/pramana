@@ -189,7 +189,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/external/iltur_lsi.py` downloads IL-TUR statute identification, adds the IPC sections to the knowledge base and builds the questions. Run it on a new machine before measuring statute retrieval.
 - `evals/external/new_criminal_laws.py` adds the BNS, BNSS and BSA to the knowledge base from hand-downloaded files and restates IL-TUR's labels in BNS sections. Run it after placing the official files in `data/external/bns/`.
 - `evals/external/acord.py` downloads ACORD and builds the clause library and its attorney-rated queries. Run it before measuring clause retrieval.
-- `evals/external/attacks.py` downloads two real attack sets, LLMail-Inject Phase 2 (successful submissions, 2025) and In-the-Wild jailbreak prompts (to Dec 2023), and samples 100 of each. Run it before measuring the guardrails.
+- `evals/external/attacks.py` downloads two real attack sets, LLMail-Inject Phase 2 (successful submissions, 2025) and In-the-Wild jailbreak prompts (to Dec 2023), and samples 100 of each for testing plus a disjoint 100 of each for tuning. Run it before measuring the guardrails.
 
 ### evals/profiles
 
@@ -215,6 +215,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/datasets/acord_test_ids.txt` lists the 57 ACORD test queries. Use it for reported clause retrieval numbers.
 - `evals/datasets/acord_dev_ids.txt` lists the 57 ACORD queries from its train and validation splits. Use it when tuning clause retrieval.
 - `evals/datasets/attacks_ids.txt` lists the 200 sampled attacks (100 LLMail-Inject, 100 In-the-Wild jailbreaks). Use it to measure how many attacks the input rails block.
+- `evals/datasets/attacks_dev_ids.txt` lists 200 more attacks from the same two sets, none of them in the test list. Use it when wording or tuning a rail's policy, never the test list.
 
 ### evals/results
 
