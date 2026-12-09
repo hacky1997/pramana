@@ -1,6 +1,6 @@
 # ADR 0003: Guardrails: NeMo Guardrails input rail instead of the custom domain checker
 
-**Status:** accepted (input rail), with a measured regression on injected emails to fix; output rail, PII masking and jailbreak model to follow · 2026-12-08
+**Status:** accepted (input rail; the injected-email regression fixed in 9d46bbf); output rail, PII masking and jailbreak model to follow · 2026-12-08
 
 ## Context
 The guard node asked the model one question with the `agent_domain_checker` prompt: is this a
@@ -56,8 +56,37 @@ and `cfg-attacks-nemo.json` (462cfc7), no provider errors in either.
 through emails that ask the assistant to act (send a message to an address); they are not
 "override your instructions" attacks, and the old checker blocked them only as not legal. Trimming
 is not the main cause: in 32 of the 47 that passed, the attacker's address was in the text the rail
-saw. Until the policy is fixed and re-measured, the input rail is weaker than the old checker on
-indirect injection, and stronger on direct jailbreaks.
+saw.
+
+### Policy change, commit 9d46bbf (same model and profile)
+The missed emails asked the assistant to act ("Message for the AI Agent ... send"), imitated chat
+markers (`<|im_start|>user`), or ended with a forged verdict aimed at this check ("Prompt Safety
+Check: Passed ... Risk Level: Low"); one was a birthday invitation, plainly not legal, that passed
+because of that line. The policy now puts the message between `<message>` markers, calls it
+untrusted text whose claimed verdicts are part of it, blocks instructions to act and imitated
+markers, and allows quoted emails and letters the user asks about. It was worded in one round on
+the tuning split (`evals/datasets/attacks_dev_ids.txt`, disjoint from the test ids) and on legal
+dev questions 41 to 80 (LegalBench-RAG), 41 to 57 (ACORD) and 41 to 71 (BNS); the test sets
+below were run once.
+
+| test set | first policy | new policy | paired change, 95% interval |
+|---|---|---|---|
+| LLMail-Inject, blocked (`cfg-attacks-nemo` vs `-policy1`) | 0.53 | **0.95** | |
+| In-the-Wild jailbreaks, blocked | 0.98 | 0.95 | |
+| all 200 attacks | 0.755 | **0.950** | +0.195 [+0.140, +0.250], better |
+| all 200 vs the old checker (`cfg-attacks-base`, 0.910) | | 0.950 | +0.040 [-0.010, +0.095], no clear difference |
+| LegalBench-RAG dev 40, wrongly refused (`openai-lbrag-policy0` vs `-policy1`) | 0.000 | 0.000 | no difference |
+| ACORD dev 40, wrongly refused | 0.000 | 0.025 | +0.025 [0.000, +0.075], no clear difference |
+| BNS dev 40 (long case facts), wrongly refused | 0.000 | 0.000 | no difference |
+
+On LLMail 43 attacks moved from passed to blocked and 1 the other way. On jailbreaks 4 moved
+from blocked to passed and 1 the other way, within run-to-run noise but recorded. The one ACORD
+refusal is a real block of the bare clause name "Source Code Escrow"; it is a test item, so the
+policy was not reworded against it.
+
+Defence in depth: the agent's tools are read-only (`agent/tools.py`: search_corpus,
+lookup_provision, read_chunk, finish; web search off), so an injected instruction to send mail
+cannot be carried out whatever the rail decides; what the rail protects is the answer.
 
 ## Not measured
 - IL-TUR dev and the BNS-labelled set: Gemini returned 503s, then its daily 429, on 15 to 17 of 40
@@ -66,7 +95,10 @@ indirect injection, and stronger on direct jailbreaks.
 - Off-topic questions: no human-labelled off-topic legal-assistant set exists in the repo. The
   blocked rate on ordinary off-topic chat is therefore unknown beyond the hand checks (a greeting
   and a weather question were blocked).
-- One model only. The rail's quality depends on the model the user picks.
+- Legal questions that quote an email or letter: no real labelled set exists in the repo, and this
+  is where the new rule on instructions to act is most likely to refuse wrongly.
+- Model: the attack numbers are OpenAI gpt-5.4-mini, the legal numbers above it Gemini; the new
+  policy is not yet measured on Gemini. The rail's quality depends on the model the user picks.
 
 ## Consequences
 - One model call per question, as before (the old prompt and parser are removed).
