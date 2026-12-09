@@ -146,8 +146,12 @@ class Settings(BaseSettings):
 
     # Output budgets per LLM call type. DECISION: control calls (domain check, routing,
     # grading) answer one word, but gemini-3.5-flash-lite returns nothing at 4 tokens and
-    # answers in 1 token at 8 (measured 2026-12-01), so 8 is the floor.
-    control_max_tokens: int = Field(8, ge=4, le=64)
+    # answers in 1 token at 8 (measured 2026-12-01), so 8 is the floor. DECISION (2026-12-09): 32.
+    # At 8, OpenAI gpt-5.4-mini rejected planner and grader calls with HTTP 400 ("max_tokens ...
+    # reached"): 4 of 100 ContractNLI, 1 of 60 LegalBench-RAG, 2 of 57 ACORD and 7 of 25 IL-TUR
+    # questions (evals/results/*-E2-*-openai-v0*). A failed grader grades YES unseen; a failed
+    # planner routes fast. The grader reads only the first word; the planner looks for COMPLEX.
+    control_max_tokens: int = Field(32, ge=4, le=64)
     # DECISION: the input rail's verdict has its own cap. At 8, OpenAI gpt-5.4-mini rejected about
     # one rail call in ten with HTTP 400 ("max_tokens ... reached") on long attacks, which fails the
     # question closed; at 32 none of 30 failed and every reply was still "Yes" or "No" (2026-12-08,

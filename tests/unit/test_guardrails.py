@@ -114,8 +114,8 @@ def test_the_rail_has_its_own_verdict_cap_and_the_other_control_calls_keep_their
 
     built: list[tuple[int, int]] = []
     monkeypatch.setattr(fast_path, "InputGuard", lambda max_tokens, max_chars: built.append((max_tokens, max_chars)))
-    config = make_settings()
+    assert make_settings().guard_max_tokens == 32 and make_settings().control_max_tokens == 32
+    config = make_settings(guard_max_tokens=24, control_max_tokens=8)
     no_retriever = SimpleNamespace(collection=None, embedder=None)  # the nodes are only built, never run
     fast_path.make_fast_nodes(config, retriever=no_retriever, llm=None)  # type: ignore[arg-type]
-    assert config.guard_max_tokens == 32 and config.control_max_tokens == 8
-    assert built == [(32, config.control_query_chars)]
+    assert built == [(24, config.control_query_chars)]
