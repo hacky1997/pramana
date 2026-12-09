@@ -195,7 +195,7 @@ def test_report_shows_real_knowledge_base_tables(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "RESULTS", tmp_path)
     text = report.build()
     assert "| `x-span` | scoped | 9 | 90% | 95% | 50% | 90% | 3.1% | 50% / 50% / 50% / 50% | 0.30s |" in text
-    assert "| `y-e2e` | 60 | cerebras: q | 80% | 40% | 10% | 90% | 20% | 18.0k | 10.0 | 9.0s / 30.0s |" in text
+    assert "| `y-e2e` | 60 | cerebras: q | – | – | 80% | 40% | 10% | 90% | 20% | 18.0k | 10.0 | 9.0s / 30.0s |" in text
 
 
 def test_gate_catches_a_regression_in_span_metrics():

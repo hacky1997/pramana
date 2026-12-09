@@ -97,11 +97,15 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261207-095540-d1cdcbc-retrieval-scoped-R5-iltur-unfiltered-scoped` | scoped | 0% | 1% | 2% | 0.00 |
 | *most-cited sections, no retrieval* | – | 10% | 29% | 40% | 0.03 |
 
-**Real knowledge base: end to end** (LegalBench-RAG questions through the whole system; grounding is measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was written from; *cites wrong doc* = an answer citing a passage from another document than the one asked about)
+**Real knowledge base: end to end** (LegalBench-RAG and ContractNLI questions through the whole system; grounding is measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was written from; *cites wrong doc* = an answer citing a passage from another document than the one asked about; *answer correct* = the leading Yes/No matches ContractNLI's human label; *claim support* = share of answer sentences the verifier accepts, an LLM check that misses about one unsupported claim in five)
 
-| run | items | LLM | evidence doc hit | evidence recall | cites wrong doc | answered | budget stops | prompt tokens (mean) | LLM calls (mean) | p50 / p95 latency |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `20261208-081421-fb93fc9-full-scoped-E1-lbrag-full-gemini` | 60 | gemini: gemini-3.5-flash-lite | 97% | 57% | 5% | 73% | 37% | 12.8k | 8.3 | 47.9s / 123.0s |
+| run | items | LLM | answer correct | claim support | evidence doc hit | evidence recall | cites wrong doc | answered | budget stops | prompt tokens (mean) | LLM calls (mean) | p50 / p95 latency |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `20261208-081421-fb93fc9-full-scoped-E1-lbrag-full-gemini` | 60 | gemini: gemini-3.5-flash-lite | – | – | 97% | 57% | 5% | 73% | 37% | 12.8k | 8.3 | 47.9s / 123.0s |
+| `20261209-111627-de99d29-full-scoped-E2-cnli-openai-v0` | 100 | openai: gpt-5.4-mini | 74% | 93% | 80% | 70% | 24% | 89% | 1% | 7.6k | 7.2 | 8.6s / 21.2s |
+| `20261209-113011-de99d29-full-scoped-E2-lbrag-openai-v0` | 60 | openai: gpt-5.4-mini | – | 94% | 95% | 54% | 8% | 80% | 20% | 9.8k | 7.6 | 9.7s / 21.8s |
+| `20261209-120921-b50846a-full-scoped-E2-cnli-openai-cap32` | 100 | openai: gpt-5.4-mini | 69% | 96% | 79% | 65% | 27% | 88% | 2% | 7.9k | 7.2 | 8.2s / 20.6s |
+| `20261209-122323-b50846a-full-scoped-E2-lbrag-openai-cap32` | 60 | openai: gpt-5.4-mini | – | 99% | 95% | 59% | 6% | 82% | 12% | 9.7k | 7.5 | 10.7s / 24.6s |
 
 **Synthetic demo corpus: retrieval** (the prototype's 19 files; no LLM; `derived.jsonl`; factual = case→provisions items, the discriminating subset)
 
@@ -125,6 +129,14 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 | `20261201-122626-ac78ad9-full-hybrid-bge-gemini` | 25 | bge-small-en-v1.5 | gemini: gemini-3.5-flash-lite | 96% | 88% | 100% | 4.7 | 29.8s / 31.6s |
 | `20261201-122754-ac78ad9-full-hybrid-bge-cerebras` | 25 | bge-small-en-v1.5 | cerebras: qwen-3.8-27b | 96% | 88% | 100% | 4.7 | 2.2s / 4.4s |
 | `20261202-132956-6aa0d4f-full-hybrid-bge-cerebras-all44` | 44 | bge-small-en-v1.5 | cerebras: qwen-3.8-27b | 96% | 91% | 100% | 4.7 | 2.5s / 5.0s |
+| `20261209-114622-de99d29-full-scoped-E2-acord-openai-v0` | 57 | bge-small-en-v1.5 | openai: gpt-5.4-mini | – | 54% | 98% | 6.0 | 6.9s / 10.4s |
+| `20261209-123915-b50846a-full-scoped-E2-acord-openai-cap32` | 57 | bge-small-en-v1.5 | openai: gpt-5.4-mini | – | 51% | 96% | 6.1 | 6.8s / 13.0s |
+
+**Statute identification: `iltur_lsi_test.jsonl`** (IL-TUR LSI; the system reads the case facts and names the IPC sections; gold = sections the court cited. Scored on the sections the answer cites as [n]; IL-TUR's own split and metric setup differ, so not comparable with the paper)
+
+| run | items | LLM | micro-F1 | macro-F1 | precision | recall | micro-F1 (named in text) | answered | LLM calls / tokens (mean) | p50 / p95 latency |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `20261209-123053-b50846a-full-scoped-E2-iltur-openai-cap32` | 25 | openai: gpt-5.4-mini | 0.34 | 0.20 | 61% | 24% | 0.32 | 68% | 8.1 / 23k | 16.0s / 25.6s |
 
 **Sweep: `derived.jsonl`** (44 items, BAAI/bge-small-en-v1.5, recursive chunking; top 5 of 30 grid points by recall@5, current default marked; `sweep-derived-20261201-120918-79f195b`)
 
@@ -155,9 +167,8 @@ Each row links to a file in `evals/results/` with the git SHA, dataset hash and 
 **Read these numbers with their limits:** the dataset is 44 *deterministically derived* items
 (section lookups and case→provisions facts). It says nothing about reasoning or comparison
 quality, that needs human-annotated questions (`python -m evals.annotate`).
-The only full-system run so far is of the **previous** architecture (LegalBERT, fixed workflow);
-the end-to-end run of the current agent is pending (Groq free-tier daily token limit):
-`uv run python -m evals.run --mode full --sleep 1 && uv run python -m evals.report`.
+The current agent's end-to-end runs are on the real knowledge base (tables above); the release
+gate that uses them is in [docs/engagement/05-handover.md](docs/engagement/05-handover.md).
 
 ## Development
 
@@ -192,9 +203,10 @@ All settings are environment variables (or `.env`), typed and validated in
 - Finding the statute that applies to a set of facts does not work yet. On IL-TUR, retrieval
   finds 6% of the cited sections in its top 10, while simply guessing the most-cited sections finds
   40% (see the statute retrieval table above).
-- Answer quality on the real knowledge base rests on one valid end-to-end run: 60 LegalBench-RAG
-  questions with Gemini (table above). 37% of those questions hit the per-question LLM budget
-  before finishing, and the Groq run and the IL-TUR end-to-end run are still pending.
+- Answers are right on 69% of ContractNLI yes/no questions (human labels, gpt-5.4-mini, table
+  above), and the system leans to "yes" when the contract says no. The answer verifier, measured
+  against a legal expert's labels, lets about one unsupported claim in five through
+  (`evals/results/verifier/`). On IL-TUR the system names 24% of the sections the court cited.
 - One instance only: rate limits, the ingest queue, Chroma and conversation memory live in one
   process.
 - The configured LLMs (Groq, with Gemini as fallback) are free tiers. They rate-limit under load,

@@ -75,6 +75,25 @@ for production uptime.
 
 Tune only on the dev splits (`*_dev_ids.txt`); the evaluation samples are for reporting.
 
+**Release gate on real data.** A change to a prompt, the model, a token cap or any behaviour
+setting ships only after this, on the candidate commit with a clean tree (AGENTS.md §6: change one
+of model, prompt or tool schema at a time):
+
+1. Run the four end-to-end sets with one model and the claim check:
+   `zsh .engagement/e2e_openai.sh <label>` does it (ContractNLI 100, LegalBench-RAG 60, IL-TUR 25,
+   ACORD 57; `evals/run.py --mode full --claim-check --profile <kb or clauses>.env --profile
+   llm-openai.env`). Each result must be valid (no `-INVALID` suffix).
+2. Compare each with the committed reference run of the same set, paired:
+   `uv run python -m evals.compare <reference>.json <candidate>.json --metric <m>`, for
+   `answer_correct` (ContractNLI), `answered` and `evidence_char_recall` (LegalBench-RAG),
+   `answered` (ACORD, IL-TUR) and `wrongly_refused` (all). The references are the
+   `*-b50846a-*-E2-*-openai-cap32.json` runs.
+3. Block the release on any "worse". "No clear difference" passes, but record the point estimates:
+   on these sample sizes the 95% intervals are about plus or minus 0.08.
+4. A change to the verifier prompt also needs `uv run python -m evals.calibrate_verifier`, worded on
+   `--split dev` and run once on `--split test`; it must not lower `rejects_unsupported`. Identical
+   runs differ in about 7% of verdicts (`*-dev-v0-rerun.json`), so judge dev changes against that.
+
 ### 5. Serve and observe
 
 `legal-rag serve` (or Docker Compose). Langfuse (self-hosted) traces every question, node, LLM call
@@ -109,6 +128,10 @@ and tool call with tokens and cost, no prompt text unless `LANGFUSE_CAPTURE_IO=t
    LLM time, but a dedicated vector server with metadata indexes would cut it.
 4. **Single instance.** Chroma runs in-process, the rate limiter and ingest queue are in memory. For
    several replicas: a Chroma server (or another vector DB), Redis for limits and jobs.
-5. **Answer correctness** is measured as grounding against gold spans, not as legal correctness;
-   ContractNLI's entailment labels and CUAD's answer types could add a correctness metric without an
-   LLM judge.
+5. **Answer correctness** is now measured on ContractNLI against its human labels (no LLM judge):
+   0.69 on 100 questions with gpt-5.4-mini (`*-E2-cnli-openai-cap32.json`). The system leans to yes:
+   on the first run it answered 11 of 50 gold-no questions "yes", and its own verifier accepted most
+   of those answers. The verifier, calibrated on a legal expert's labels (ClaimRAG-LAW), accepts
+   about half of the supported claims and rejects about four in five unsupported ones; three
+   rewordings did not improve it on the test split. Next: a verifier that reads the cited passage
+   claim by claim, or a stronger verifier model, measured with `evals.calibrate_verifier`.

@@ -155,18 +155,21 @@ def _iltur_retrieval_table(runs: list[tuple[str, dict[str, Any]]], prior: dict[s
 
 def _grounding_table(runs: list[tuple[str, dict[str, Any]]]) -> list[str]:
     lines = [
-        "**Real knowledge base: end to end** (LegalBench-RAG questions through the whole system; grounding is "
-        "measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was written "
-        "from; *cites wrong doc* = an answer citing a passage from another document than the one asked about)",
+        "**Real knowledge base: end to end** (LegalBench-RAG and ContractNLI questions through the whole system; "
+        "grounding is measured against the human gold spans, no LLM judge. *evidence* = the passages the answer was "
+        "written from; *cites wrong doc* = an answer citing a passage from another document than the one asked about; "
+        "*answer correct* = the leading Yes/No matches ContractNLI's human label; *claim support* = share of answer "
+        "sentences the verifier accepts, an LLM check that misses about one unsupported claim in five)",
         "",
-        "| run | items | LLM | evidence doc hit | evidence recall | cites wrong doc | answered | budget stops "
-        "| prompt tokens (mean) | LLM calls (mean) | p50 / p95 latency |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| run | items | LLM | answer correct | claim support | evidence doc hit | evidence recall | cites wrong doc "
+        "| answered | budget stops | prompt tokens (mean) | LLM calls (mean) | p50 / p95 latency |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, r in runs:
         o = r["summary"]["overall"]
         lines.append(
-            f"| `{name[:-5]}` | {o['n']} | {_llm(r['meta']['settings'])} | {_fmt(o.get('evidence_doc_hit'))} | "
+            f"| `{name[:-5]}` | {o['n']} | {_llm(r['meta']['settings'])} | {_fmt(o.get('answer_correct'))} | "
+            f"{_fmt(o.get('claim_support'))} | {_fmt(o.get('evidence_doc_hit'))} | "
             f"{_fmt(o.get('evidence_char_recall'))} | {_fmt(o.get('cited_wrong_document'))} | "
             f"{_fmt(o.get('answered'))} | {_fmt(o.get('budget_stop'))} | {o.get('prompt_tokens', 0) / 1000:.1f}k | "
             f"{o.get('llm_calls', 0):.1f} | {o.get('latency_p50_s', 0):.1f}s / {o.get('latency_p95_s', 0):.1f}s |"

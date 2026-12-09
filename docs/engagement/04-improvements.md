@@ -77,3 +77,17 @@ char recall@8 36.7% → 31.4%, @64 85.7% → 71.0%, precision@8 1.7% → 2.3%, I
 
 End-to-end effect: see the end-to-end section of [03: Baseline](03-baseline.md) and the
 [hand-over](05-handover.md).
+
+### Planner and grader token cap 8 to 32: **adopted** (`b50846a`)
+
+At 8 tokens gpt-5.4-mini returned HTTP 400 on planner or grader calls in 4/100 ContractNLI,
+1/60 LegalBench-RAG, 2/57 ACORD and 7/25 IL-TUR questions; at 32, none. Paired, same sets:
+ContractNLI answer correctness 0.74 to 0.69 (-0.05 [-0.13, +0.03]), LegalBench-RAG answered 0.80
+to 0.82 and evidence recall 0.54 to 0.59, ACORD answered 0.91 to 0.86 (-0.05 [-0.14, +0.02]); all
+"no clear difference". Planner routing unchanged on ContractNLI and ACORD.
+
+### Verifier prompt rewording: **rejected**
+
+Three wordings tuned on ClaimRAG-LAW dev (`evals/results/verifier/*-dev-v[123].json`); the best
+scored balanced accuracy 0.579 on test against 0.624 for the current prompt (-0.045 [-0.104,
++0.015]) and let 13 unsupported claims through that the current prompt caught.
