@@ -457,3 +457,33 @@ def test_the_verifier_verdict_parser_is_the_one_production_uses():
     from legal_rag.agent.answer import verifier_supports
 
     assert verifier_supports(" supported") and not verifier_supports("UNSUPPORTED: the notice period")
+
+
+def test_answer_claims_are_the_sentences_and_list_items_of_an_answer():
+    from evals.metrics import answer_claims
+
+    answer = "Yes, it may be shared [2]. Only with advisors [3].\n- Notice is required [1].\n"  # synthetic
+    assert answer_claims(answer) == ["Yes, it may be shared [2].", "Only with advisors [3].", "Notice is required [1]."]
+    assert answer_claims("Not found in the provided documents.") == []
+
+
+def test_run_full_claim_support_is_the_share_of_sentences_the_verifier_accepts():
+    from evals.run import run_full
+
+    item = EvalItem(id="c1", query="Is Q?", kind="span_retrieval",
+                    gold_passages=[GoldPassage(source="nda.txt", match="span", spans=[(0, 10)])],
+                    source="t", source_id="c1", annotation_provenance="human:test")  # fmt: skip
+    usage = {"llm_calls": 1, "prompt_tokens": 1, "completion_tokens": 1}
+    final = {"generation": "A is true [1]. B is true [2]. C is true [1].", "verdict": "supported",
+             "citations": [], "evidence": [], "usage": usage}  # fmt: skip
+    seen = []
+
+    def check(question, claim, evidence):
+        seen.append((question, claim))
+        return {"A": True, "B": False, "C": None}[claim[0]]  # C: the check failed, not counted
+
+    (row,) = run_full([item], lambda q: final, sleep=0, check_claim=check)
+    assert seen[0] == ("Is Q?", "A is true [1].") and len(seen) == 3
+    assert row["claims"] == 3 and row["claim_check_errors"] == 1 and row["claim_support"] == 0.5
+    (unchecked,) = run_full([item], lambda q: final, sleep=0)
+    assert "claim_support" not in unchecked

@@ -33,6 +33,7 @@ from evals.metrics import (
     SPAN_KS,
     STAR_LEVELS,
     Ranked,
+    answer_claims,
     answer_point_coverage,
     answer_stance,
     graded_scores,
@@ -225,14 +226,18 @@ def run_full(
     invoke: Callable[[str], dict[str, Any]],
     sleep: float,
     label_space: set[str] | None = None,
+    check_claim: Callable[[str, str, Sequence[Any]], bool | None] | None = None,
 ) -> list[dict[str, Any]]:
     """``label_space``: section ids a statute_id answer may score on (the indexed statutes);
-    sections outside it (e.g. CrPC provisions named in passing) are ignored, not counted wrong."""
+    sections outside it (e.g. CrPC provisions named in passing) are ignored, not counted wrong.
+    ``check_claim(question, sentence, evidence)``: the answer verifier on one sentence of the answer
+    against the evidence it was written from; True supported, False not, None the check failed."""
     rows = []
     for item in items:
         t0 = time.perf_counter()
         statute = item.kind == "statute_id"
-        final = invoke(STATUTE_QUESTION.format(facts=item.query) if statute else item.query)
+        question = STATUTE_QUESTION.format(facts=item.query) if statute else item.query
+        final = invoke(question)
         latency = time.perf_counter() - t0
         answer = str(final.get("generation", ""))
         evidence_chunks = list(final.get("evidence", []))
@@ -268,6 +273,14 @@ def run_full(
             # Did the chunks the answer was written from include the gold passage?
             row["evidence_hit"] = retrieval_scores(item, evidence)["hit@10"]
             row["answer_coverage"] = answer_point_coverage(item.gold_answer_points, answer)
+            if check_claim and not refused and verdict != "no_answer" and not final.get("error"):
+                # Claim level: each sentence of the delivered answer through the (calibrated) verifier.
+                checks = [check_claim(question, c, evidence_chunks) for c in answer_claims(answer)]
+                judged = [c for c in checks if c is not None]
+                row["claims"] = len(checks)
+                row["claim_check_errors"] = len(checks) - len(judged)
+                if judged:
+                    row["claim_support"] = sum(judged) / len(judged)
             if item.gold_label:
                 # Correctness against the human label (ContractNLI), read from the answer's leading Yes/No.
                 row["stance"] = answer_stance(answer)
@@ -386,6 +399,12 @@ def main() -> None:
     )
     ap.add_argument("--index", default=None, help="index version to evaluate (default: the active one)")
     ap.add_argument("--out", default=None)
+    ap.add_argument(
+        "--claim-check",
+        action="store_true",
+        help="full mode: also run the answer verifier on each sentence of each answer (claim_support); "
+        "one more LLM call per sentence, outside the question's budget",
+    )
     ap.add_argument(
         "--resume",
         default=None,
@@ -580,9 +599,26 @@ def main() -> None:
             kept, todo = resume_plan(json.loads(Path(args.resume).read_text(encoding="utf-8")), meta, items)
             meta.update(resumed_from=Path(args.resume).name, resumed_kept=len(kept), resumed_rerun=len(todo))
             print(f"resuming: {len(kept)} items kept, {len(todo)} re-run")
+        check_claim = None
+        meta["claim_check"] = args.claim_check
+        if args.claim_check:
+            from legal_rag.agent.answer import verifier_supports
+            from legal_rag.agent.common import LLMCaller, numbered_context
+            from legal_rag.llm import usage
+
+            checker = LLMCaller(load_prompt_templates(), settings.temperature, settings.max_context_chars,
+                                settings.control_query_chars)  # fmt: skip
+
+            def check_claim(question: str, claim: str, evidence: Sequence[Any]) -> bool | None:
+                """The production verifier's call and parser, on one sentence (evals/calibrate_verifier.py)."""
+                with usage.run_scope(settings):
+                    r = checker("verifier", "agent_verifier", f"{question}\n\nAnswer to verify:\n{claim}",
+                                numbered_context(list(evidence)), settings.verify_max_tokens)  # fmt: skip
+                return None if r.text is None else verifier_supports(r.text)
+
         try:
             rows = run_full(todo, lambda q: run_query(graph, build_initial_state(q), settings, trace), args.sleep,
-                            labels)  # fmt: skip
+                            labels, check_claim)  # fmt: skip
         finally:
             tracing.shutdown()
         order = {i.id: n for n, i in enumerate(items)}
@@ -595,6 +631,7 @@ def main() -> None:
             "evidence_recall",
             "answer_coverage",
             "answer_correct",
+            "claim_support",
             "evidence_hit",
             "verified",
             "answered",

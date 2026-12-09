@@ -99,6 +99,9 @@ def main() -> None:
     from legal_rag.llm.providers import get_provider
     from legal_rag.retrieval.search import RetrievedChunk
 
+    # The code under test, recorded before the run: a commit made while it runs must not be credited.
+    git_sha = _git("rev-parse", "HEAD")
+    git_dirty = bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!evals/results"))
     settings = profile_mod.apply(args.profile)
     provider = get_provider(settings)
     chain = getattr(provider, "_providers", [provider])
@@ -126,8 +129,8 @@ def main() -> None:
     failed = sum(r["verdict"] == "error" for r in rows)
     meta = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
-        "git_sha": _git("rev-parse", "HEAD"),
-        "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!evals/results")),
+        "git_sha": git_sha,
+        "git_dirty": git_dirty,
         "mode": "verifier-calibration", "dataset": f"hf:{REPO}@{REVISION}/{FILE}", "split": args.split,
         "n_items": len(rows), "llm_chain": [f"{p.name}:{getattr(p, 'model', None)}" for p in chain],
         "profiles": [{"path": p, "sha256": _sha256(p)} for p in args.profile],

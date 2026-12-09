@@ -172,6 +172,18 @@ def answer_stance(answer: str) -> str:
     return "no_answer" if _NO_ANSWER_RE.match(a) else "unclear"
 
 
+_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=\S)")
+
+
+def answer_claims(answer: str) -> list[str]:
+    """The answer's sentences (and list items), each a claim for the claim-level check; none for the
+    agent's no-answer replies."""
+    if _NO_ANSWER_RE.match(norm(answer)):
+        return []
+    lines = (ln.strip().lstrip("*-• ").strip() for ln in answer.splitlines())
+    return [c for ln in lines if ln for c in _SENTENCE_END_RE.split(ln) if re.search(r"[A-Za-z]", c)]
+
+
 def percentile(values: Sequence[float], q: float) -> float:
     if not values:
         return 0.0
