@@ -34,6 +34,7 @@ from evals.metrics import (
     STAR_LEVELS,
     Ranked,
     answer_point_coverage,
+    answer_stance,
     graded_scores,
     mean,
     mentioned_sections,
@@ -267,6 +268,10 @@ def run_full(
             # Did the chunks the answer was written from include the gold passage?
             row["evidence_hit"] = retrieval_scores(item, evidence)["hit@10"]
             row["answer_coverage"] = answer_point_coverage(item.gold_answer_points, answer)
+            if item.gold_label:
+                # Correctness against the human label (ContractNLI), read from the answer's leading Yes/No.
+                row["stance"] = answer_stance(answer)
+                row["answer_correct"] = 1.0 if row["stance"] == item.gold_label else 0.0
             # Deterministic: answer either verified-with-valid-citations or an explicit not-found.
             row["verified"] = 1.0 if verdict in {"supported", "no_answer"} else 0.0
             row["answered"] = 0.0 if verdict == "no_answer" or not final.get("citations") else 1.0
@@ -589,6 +594,7 @@ def main() -> None:
             "mentioned_f1",
             "evidence_recall",
             "answer_coverage",
+            "answer_correct",
             "evidence_hit",
             "verified",
             "answered",

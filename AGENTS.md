@@ -24,7 +24,7 @@ Instructions for any AI coding agent working in this repo. This is an AI system 
 |---|---|---|
 | Customer problem, one sentence | A legal-operations team must find the exact clause or provision, quote it and say where it is | `docs/engagement/01-discovery.md` (Client and users) |
 | Success metric and target | Targets per dimension (doc hit@8 ≥ 0.90; char recall@8 above the prototype beyond its 95% CI; p95 ≤ 30 s; …) | `docs/engagement/01-discovery.md` (Success criteria) |
-| Out of scope | Managed vector database and horizontal scaling; answer-correctness labels; UI redesign | `docs/engagement/01-discovery.md` (Scope) |
+| Out of scope | Managed vector database and horizontal scaling; UI redesign. Answer correctness was out of scope; the maintainer brought it in on 2026-12-09 | `docs/engagement/01-discovery.md` (Scope); maintainer, 2026-12-09 |
 | Users and their workflow | In-house counsel, privacy analyst, Indian criminal-law researcher; their questions are the benchmark datasets' questions | `docs/engagement/01-discovery.md`; maintainer, 2026-12-07 |
 | Language, framework, versions | Python ≥3.11,<3.14 (Docker image 3.11); LangGraph ≥1.0, FastAPI, Chroma ≥1.0, sentence-transformers | `pyproject.toml`, `Dockerfile` |
 | Model provider and exact model ID | Free tiers: Groq `qwen/qwen3.8-27b`, Cerebras `qwen-3.8-27b`, Gemini `gemini-3.5-flash-lite`; embedder `BAAI/bge-small-en-v1.5` | `src/legal_rag/settings.py`, `evals/profiles/llm-*.env`; each ID listed by its provider's models API, 2026-12-07 |

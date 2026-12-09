@@ -90,6 +90,9 @@ class EvalItem(BaseModel):
     # "all": every passage is needed (multi-hop / comparison).
     passage_match: Literal["any", "all"] = "any"
     gold_answer_points: list[str] = Field(default_factory=list)
+    # The human label of a yes/no question (ContractNLI: Entailment -> "yes", Contradiction -> "no"),
+    # scored against the answer's leading Yes/No by evals.metrics.answer_stance.
+    gold_label: Literal["yes", "no"] | None = None
     source: str
     source_id: str
     annotation_provenance: str

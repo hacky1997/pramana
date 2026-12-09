@@ -56,6 +56,11 @@ def check_citations(draft: str, n_evidence: int) -> str:
     return "ok"
 
 
+def verifier_supports(reply: str) -> bool:
+    """The verifier's verdict: its reply starts with SUPPORTED (evals/calibrate_verifier.py measures it)."""
+    return reply.strip().upper().startswith("SUPPORTED")
+
+
 def select_evidence(state: AgenticRAGState, top_n: int, cap: int) -> list[RetrievedChunk]:
     pool = list(state.get("retrieved_chunks") or [])
     if state.get("path") == "agent":
@@ -123,7 +128,7 @@ def make_answer_nodes(config: Settings, llm: LLMCaller) -> dict[str, Node]:
                 numbered_context(evidence), max_tokens=config.verify_max_tokens, reserve=0)  # fmt: skip
         if r.text is None:  # budget or provider failure: deliver, but say it wasn't verified
             return {"verdict": "unverified", "verify_attempts": attempts, "error": r.error or ""}
-        if r.text.strip().upper().startswith("SUPPORTED"):
+        if verifier_supports(r.text):
             return {"verdict": "supported", "verify_attempts": attempts}
         claim = r.text.split(":", 1)[1].strip() if ":" in r.text else "a claim was not supported"
         return {"verdict": "unsupported", "verifier_feedback": f"unsupported claim: {claim[:200]}",

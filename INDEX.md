@@ -178,6 +178,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/schema.py` defines the evaluation item format and rejects items whose labels were written by an LLM. Open it when you add a new kind of ground truth.
 - `evals/metrics.py` holds the pure metric functions, such as recall, MRR, NDCG and character precision and recall. Open it when you add or check a metric.
 - `evals/compare.py` compares two runs item by item with a bootstrap confidence interval and applies the configuration decision rule. Use it before adopting any change.
+- `evals/calibrate_verifier.py` measures how often the answer verifier accepts supported claims and rejects unsupported ones, against a legal expert's labels on ClaimRAG-LAW's English GDPR claims, with disjoint dev and test splits. Run it before trusting the verifier's verdicts and before and after any change to its prompt or model.
 - `evals/gate.py` compares a run with the committed baseline and fails on a regression. Use it in CI and when promoting an index version.
 - `evals/report.py` regenerates the README results tables from the committed results files. Run it after committing a new results file, and run it with `--check` in CI.
 - `evals/profile.py` builds a run's settings only from committed profile files, so a developer's `.env` cannot change a measurement. Open it when a run must use a different configuration.
@@ -190,6 +191,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/external/new_criminal_laws.py` adds the BNS, BNSS and BSA to the knowledge base from hand-downloaded files and restates IL-TUR's labels in BNS sections. Run it after placing the official files in `data/external/bns/`.
 - `evals/external/acord.py` downloads ACORD and builds the clause library and its attorney-rated queries. Run it before measuring clause retrieval.
 - `evals/external/attacks.py` downloads two real attack sets, LLMail-Inject Phase 2 (successful submissions, 2025) and In-the-Wild jailbreak prompts (to Dec 2023), and samples 100 of each for testing plus a disjoint 100 of each for tuning. Run it before measuring the guardrails.
+- `evals/external/contract_nli.py` gives each LegalBench-RAG ContractNLI question its human label from the original ContractNLI release (Entailment means yes, Contradiction means no), matched by identical evidence spans, and samples 50 questions per label. Run it before measuring answer correctness.
 
 ### evals/profiles
 
@@ -207,6 +209,7 @@ Every `__init__.py` file in the package is empty and only marks its folder as a 
 - `evals/datasets/legalbench_rag_sample_ids.txt` lists the 774 LegalBench-RAG questions of the evaluation sample. Use it for every reported LegalBench-RAG retrieval number.
 - `evals/datasets/legalbench_rag_dev_ids.txt` lists 150 LegalBench-RAG questions kept apart for tuning. Use it whenever you tune a setting, so the evaluation sample stays untouched.
 - `evals/datasets/legalbench_rag_full_ids.txt` lists 60 LegalBench-RAG questions for end-to-end runs with an LLM. Use it for answer quality runs.
+- `evals/datasets/contractnli_nli_ids.txt` lists 100 ContractNLI questions with human yes or no labels, 50 of each, none from the LegalBench-RAG dev ids. Use it for end-to-end runs that measure whether answers are correct.
 - `evals/datasets/iltur_lsi_test_ids.txt` lists the 300 sampled IL-TUR cases used for statute retrieval. Use it for reported IL-TUR numbers.
 - `evals/datasets/iltur_lsi_dev_ids.txt` lists 100 IL-TUR cases kept apart for tuning. Use it when tuning statute retrieval.
 - `evals/datasets/iltur_lsi_full_ids.txt` lists 25 IL-TUR cases for end-to-end runs. Use it for answer quality runs on statute questions.

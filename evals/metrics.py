@@ -157,6 +157,21 @@ def answer_point_coverage(points: Sequence[str], answer: str) -> float | None:
     return sum(1 for p in points if _point_in(p, a)) / len(points)
 
 
+_STANCE_RE = re.compile(r"^(yes|no)\b")
+# The agent's fixed no-answer replies (agent/answer.py NOT_FOUND and UNVERIFIED_MSG).
+_NO_ANSWER_RE = re.compile(r"^(not found in the provided|i couldn't produce an answer)")
+
+
+def answer_stance(answer: str) -> str:
+    """What a yes/no answer says, read from its first word: "yes", "no", "no_answer" (the agent's
+    not-found or could-not-verify reply) or "unclear" (no leading Yes/No; scored as wrong, never guessed)."""
+    a = norm(answer)
+    m = _STANCE_RE.match(a)
+    if m:
+        return m.group(1)
+    return "no_answer" if _NO_ANSWER_RE.match(a) else "unclear"
+
+
 def percentile(values: Sequence[float], q: float) -> float:
     if not values:
         return 0.0

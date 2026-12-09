@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 
 import pytest
 
@@ -356,3 +357,103 @@ def test_recall_eq_credits_an_equivalent_document_and_strict_recall_does_not():
 def test_only_document_matches_carry_equivalents():
     with pytest.raises(ValueError, match="equivalents"):
         GoldPassage(source="a.txt", match="span", spans=[(0, 5)], equivalent=["b.txt"])
+
+
+@pytest.mark.parametrize(
+    ("answer", "stance"),
+    [  # synthetic, in the shapes the agent's ContractNLI answers take
+        ("Yes, the agreement allows the Receiving Party to share it [2].", "yes"),
+        ("**No** [1].", "no"),
+        ("No, the document defines Confidential Information more broadly [1].", "no"),
+        ("Nothing in the agreement grants any right [4].", "unclear"),  # "No" only as part of a word
+        ("The Recipient remains bound by these provisions [1].", "unclear"),
+        ("Not found in the provided documents.", "no_answer"),
+        ("I couldn't produce an answer that is fully supported by the indexed documents.", "no_answer"),
+    ],
+)
+def test_answer_stance_reads_only_a_leading_yes_or_no(answer, stance):
+    from evals.metrics import answer_stance
+
+    assert answer_stance(answer) == stance
+
+
+def test_run_full_scores_a_yes_no_answer_against_the_human_label():
+    from evals.run import run_full
+
+    item = EvalItem(id="c1", query="Does the document state that X?", kind="span_retrieval", gold_label="no",
+                    gold_passages=[GoldPassage(source="nda.txt", match="span", spans=[(0, 10)])],
+                    source="t", source_id="c1", annotation_provenance="human:test")  # fmt: skip
+
+    def invoke(answer: str):
+        return lambda q: {"generation": answer, "verdict": "supported", "citations": [], "evidence": [],
+                          "usage": {"llm_calls": 1, "prompt_tokens": 1, "completion_tokens": 1}}  # fmt: skip
+
+    (right,) = run_full([item], invoke("No, it does not [1]."), sleep=0)
+    (wrong,) = run_full([item], invoke("Yes [1]."), sleep=0)
+    (vague,) = run_full([item], invoke("It defines X broadly [1]."), sleep=0)
+    assert (right["answer_correct"], wrong["answer_correct"], vague["answer_correct"]) == (1.0, 0.0, 0.0)
+    assert vague["stance"] == "unclear"
+
+
+def _nli_doc(choices: dict[str, tuple[str, list[int]]]) -> dict:
+    """A synthetic ContractNLI document: four spans, the two middle ones one separator apart."""
+    annotations = {k: {"choice": c, "spans": s} for k, (c, s) in choices.items()}
+    return {"spans": [[0, 5], [6, 20], [21, 30], [40, 50]], "annotation_sets": [{"annotations": annotations}]}
+
+
+def test_contractnli_label_needs_the_exact_evidence_and_one_label():
+    from evals.external.contract_nli import label_of
+
+    item = EvalItem(id="c", query="Does the document state that X?", kind="span_retrieval",
+                    gold_passages=[GoldPassage(source="n.txt", match="span", spans=[(6, 30)])],
+                    source="t", source_id="c", annotation_provenance="human:test")  # fmt: skip
+    # LegalBench-RAG joined spans 1 and 2 into one; the hypothesis with exactly those spans gives the label.
+    assert label_of(item, _nli_doc({"nda-2": ("Contradiction", [1, 2]), "nda-3": ("Entailment", [1])})) == "no"
+    assert label_of(item, _nli_doc({"nda-3": ("Entailment", [1, 2, 3])})) is None  # more evidence: no match
+    # Two hypotheses with the same evidence and different labels: ambiguous, dropped, never guessed.
+    both = _nli_doc({"nda-2": ("Contradiction", [1, 2]), "nda-5": ("Entailment", [1, 2])})
+    assert label_of(item, both) is None
+
+
+def test_contractnli_labels_on_the_real_release():
+    """The downloaded release (not in CI): counts of the documented mapping and one known question."""
+    from evals.external import contract_nli as cn
+
+    archive = cn.RAW / "contract-nli.zip"
+    if not archive.exists() or not cn.LBRAG_DATASET.exists():
+        pytest.skip("ContractNLI or LegalBench-RAG not downloaded: uv run python -m evals.external.contract_nli")
+    items, stats = cn.build(load_dataset(cn.LBRAG_DATASET), cn.documents(cn.fetch()))
+    assert dict(stats) == {"yes": 741, "no": 133, "ambiguous": 103}
+    by_id = {i.id: i for i in items}
+    # "Confidential Information shall only include technical information": Contradiction in ContractNLI.
+    assert by_id["lbrag:contractnli:94762748acd61cad"].gold_label == "no"
+    assert by_id["lbrag:contractnli:b6571805891eaafc"].gold_label == "yes"  # No licensing: Entailment
+
+
+def test_verifier_calibration_keeps_expert_valid_claims_and_scores_both_errors(tmp_path):
+    from evals.calibrate_verifier import claims, scores, split
+
+    rows = [{"query_id": q, "query": "q?", "relevant_chunk": "ctx", "claims": [  # synthetic, ClaimRAG-LAW's shape
+        {"claim": ["A", "is", "B"], "claim_correctness": "Correct", "claim_entailment": "Entailment"},
+        {"claim": ["A", "is", "C"], "claim_correctness": "Correct", "claim_entailment": "Neutral"},
+        {"claim": ["x"], "claim_correctness": "Incorrect", "claim_entailment": "Entailment"},
+        {"claim": ["y"], "claim_correctness": "", "claim_entailment": ""},
+    ]} for q in range(10)]  # fmt: skip
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    items = claims(path)
+    assert len(items) == 20 and items[0]["claim"] == "A is B" and items[1]["supported"] is False
+    dev, test = split(items, "dev"), split(items, "test")
+    assert {i["query_id"] for i in dev}.isdisjoint({i["query_id"] for i in test}) and len(dev) + len(test) == 20
+
+    verdicts = [("supported", True), ("unsupported", True), ("unsupported", False), ("supported", False),
+                ("unsupported", False), ("error", False)]  # fmt: skip
+    s = scores([{"verdict": v, "supported": g} for v, g in verdicts])
+    assert s["accepts_supported"] == 0.5 and s["rejects_unsupported"] == 0.6667
+    assert s["errors"] == 1 and s["n_judged"] == 5
+
+
+def test_the_verifier_verdict_parser_is_the_one_production_uses():
+    from legal_rag.agent.answer import verifier_supports
+
+    assert verifier_supports(" supported") and not verifier_supports("UNSUPPORTED: the notice period")
