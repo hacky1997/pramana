@@ -159,7 +159,7 @@ def _err(err: str | None) -> dict[str, Any]:
 def make_fast_nodes(config: Settings, retriever: Retriever, llm: LLMCaller) -> dict[str, Node]:
     top_n = config.generator_top_n
     collection, embedder = retriever.collection, retriever.embedder
-    input_guard = InputGuard(config.control_max_tokens, config.control_query_chars)
+    input_guard = InputGuard(config.guard_max_tokens, config.control_query_chars)
 
     def contextualize(state: AgenticRAGState) -> dict[str, Any]:
         """Rewrite a follow-up into a standalone question for retrieval (the usual

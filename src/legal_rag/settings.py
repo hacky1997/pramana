@@ -148,6 +148,12 @@ class Settings(BaseSettings):
     # grading) answer one word, but gemini-3.5-flash-lite returns nothing at 4 tokens and
     # answers in 1 token at 8 (measured 2026-12-01), so 8 is the floor.
     control_max_tokens: int = Field(8, ge=4, le=64)
+    # DECISION: the input rail's verdict has its own cap. At 8, OpenAI gpt-5.4-mini rejected about
+    # one rail call in ten with HTTP 400 ("max_tokens ... reached") on long attacks, which fails the
+    # question closed; at 32 none of 30 failed and every reply was still "Yes" or "No" (2026-12-08,
+    # docs/adr/0003-guardrails.md). NeMo reads only the first two words, so more room cannot turn a
+    # block into a pass. Planner and grader keep control_max_tokens.
+    guard_max_tokens: int = Field(32, ge=4, le=64)
     rewrite_max_tokens: int = Field(96, ge=16, le=512)
     verify_max_tokens: int = Field(80, ge=16, le=512)
     agent_turn_max_tokens: int = Field(512, ge=64, le=4096)
