@@ -1,0 +1,2048 @@
+{
+  "meta": {
+    "timestamp": "2026-12-09T11:03:24+00:00",
+    "git_sha": "95cbac8af7c5a1fe51d148e8593162661e8585db",
+    "git_dirty": false,
+    "mode": "verifier-calibration",
+    "dataset": "hf:SNTSVV/ClaimRAG-LAW@f831bb686730a16219ae44a942cd753f2e8877f0/GDPR-CLAIM-LAW.json",
+    "split": "dev",
+    "n_items": 220,
+    "llm_chain": [
+      "openai:gpt-5.4-mini"
+    ],
+    "profiles": [
+      {
+        "path": "evals/profiles/kb.env",
+        "sha256": "e1a98007aabdbff89181d3e98ac893171a8dd5c866498f063f4f22a261f8c836"
+      },
+      {
+        "path": "evals/profiles/llm-openai.env",
+        "sha256": "7b0e48ec3f0bc00616e7ac8edb97f200ba375d8f8eeaa82566e80a2b56c41e16"
+      }
+    ],
+    "config_sha256": "5188e29839e12e1183267b27125642287f8553e5a2ba53482c05931baa064b49",
+    "verify_max_tokens": 80,
+    "errors": 0,
+    "valid": true
+  },
+  "summary": {
+    "overall": {
+      "n": 220,
+      "n_judged": 220,
+      "n_supported": 143,
+      "n_unsupported": 77,
+      "errors": 0,
+      "accepts_supported": 0.6434,
+      "rejects_unsupported": 0.7273,
+      "balanced_accuracy": 0.6853
+    },
+    "by_label": {
+      "Entailment": {
+        "n": 143,
+        "n_judged": 143,
+        "n_supported": 143,
+        "n_unsupported": 0,
+        "errors": 0,
+        "accepts_supported": 0.6434
+      },
+      "Neutral": {
+        "n": 72,
+        "n_judged": 72,
+        "n_supported": 0,
+        "n_unsupported": 72,
+        "errors": 0,
+        "rejects_unsupported": 0.7361
+      },
+      "Contradiction": {
+        "n": 5,
+        "n_judged": 5,
+        "n_supported": 0,
+        "n_unsupported": 5,
+        "errors": 0,
+        "rejects_unsupported": 0.6
+      }
+    }
+  },
+  "items": [
+    {
+      "id": "gdpr-1-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.858
+    },
+    {
+      "id": "gdpr-1-1",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.13
+    },
+    {
+      "id": "gdpr-1-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.911
+    },
+    {
+      "id": "gdpr-1-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.749
+    },
+    {
+      "id": "gdpr-1-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.886
+    },
+    {
+      "id": "gdpr-1-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.899
+    },
+    {
+      "id": "gdpr-4-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.057
+    },
+    {
+      "id": "gdpr-4-1",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.952
+    },
+    {
+      "id": "gdpr-4-2",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.736
+    },
+    {
+      "id": "gdpr-4-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.899
+    },
+    {
+      "id": "gdpr-4-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.914
+    },
+    {
+      "id": "gdpr-4-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.953
+    },
+    {
+      "id": "gdpr-5-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.958
+    },
+    {
+      "id": "gdpr-5-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.996
+    },
+    {
+      "id": "gdpr-5-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.827
+    },
+    {
+      "id": "gdpr-5-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.95
+    },
+    {
+      "id": "gdpr-5-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.971
+    },
+    {
+      "id": "gdpr-5-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.776
+    },
+    {
+      "id": "gdpr-6-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.956
+    },
+    {
+      "id": "gdpr-6-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.835
+    },
+    {
+      "id": "gdpr-6-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.844
+    },
+    {
+      "id": "gdpr-6-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.819
+    },
+    {
+      "id": "gdpr-7-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.926
+    },
+    {
+      "id": "gdpr-7-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.854
+    },
+    {
+      "id": "gdpr-7-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.803
+    },
+    {
+      "id": "gdpr-8-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.03
+    },
+    {
+      "id": "gdpr-8-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.365
+    },
+    {
+      "id": "gdpr-8-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.857
+    },
+    {
+      "id": "gdpr-8-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.97
+    },
+    {
+      "id": "gdpr-8-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.975
+    },
+    {
+      "id": "gdpr-8-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.024
+    },
+    {
+      "id": "gdpr-8-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.016
+    },
+    {
+      "id": "gdpr-9-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.093
+    },
+    {
+      "id": "gdpr-9-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.963
+    },
+    {
+      "id": "gdpr-9-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.976
+    },
+    {
+      "id": "gdpr-9-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.15
+    },
+    {
+      "id": "gdpr-10-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.101
+    },
+    {
+      "id": "gdpr-10-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.807
+    },
+    {
+      "id": "gdpr-10-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.747
+    },
+    {
+      "id": "gdpr-10-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.021
+    },
+    {
+      "id": "gdpr-10-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.005
+    },
+    {
+      "id": "gdpr-14-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.854
+    },
+    {
+      "id": "gdpr-14-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.971
+    },
+    {
+      "id": "gdpr-14-3",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.982
+    },
+    {
+      "id": "gdpr-14-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 3.414
+    },
+    {
+      "id": "gdpr-14-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.863
+    },
+    {
+      "id": "gdpr-14-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.859
+    },
+    {
+      "id": "gdpr-14-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.096
+    },
+    {
+      "id": "gdpr-14-8",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.034
+    },
+    {
+      "id": "gdpr-20-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.893
+    },
+    {
+      "id": "gdpr-20-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.091
+    },
+    {
+      "id": "gdpr-20-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.968
+    },
+    {
+      "id": "gdpr-21-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.771
+    },
+    {
+      "id": "gdpr-21-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.93
+    },
+    {
+      "id": "gdpr-21-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.1
+    },
+    {
+      "id": "gdpr-23-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.031
+    },
+    {
+      "id": "gdpr-25-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.982
+    },
+    {
+      "id": "gdpr-25-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.84
+    },
+    {
+      "id": "gdpr-25-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.905
+    },
+    {
+      "id": "gdpr-25-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.951
+    },
+    {
+      "id": "gdpr-25-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.979
+    },
+    {
+      "id": "gdpr-25-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.544
+    },
+    {
+      "id": "gdpr-25-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.96
+    },
+    {
+      "id": "gdpr-25-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.102
+    },
+    {
+      "id": "gdpr-25-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.894
+    },
+    {
+      "id": "gdpr-25-9",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.033
+    },
+    {
+      "id": "gdpr-25-10",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.721
+    },
+    {
+      "id": "gdpr-25-11",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.973
+    },
+    {
+      "id": "gdpr-25-12",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.861
+    },
+    {
+      "id": "gdpr-25-13",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.979
+    },
+    {
+      "id": "gdpr-29-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.945
+    },
+    {
+      "id": "gdpr-30-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.919
+    },
+    {
+      "id": "gdpr-30-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.591
+    },
+    {
+      "id": "gdpr-30-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.854
+    },
+    {
+      "id": "gdpr-30-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.907
+    },
+    {
+      "id": "gdpr-31-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.875
+    },
+    {
+      "id": "gdpr-32-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.957
+    },
+    {
+      "id": "gdpr-33-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.931
+    },
+    {
+      "id": "gdpr-33-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.054
+    },
+    {
+      "id": "gdpr-33-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.843
+    },
+    {
+      "id": "gdpr-33-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.035
+    },
+    {
+      "id": "gdpr-33-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.831
+    },
+    {
+      "id": "gdpr-33-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.798
+    },
+    {
+      "id": "gdpr-33-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.777
+    },
+    {
+      "id": "gdpr-33-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.826
+    },
+    {
+      "id": "gdpr-33-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.87
+    },
+    {
+      "id": "gdpr-33-9",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.883
+    },
+    {
+      "id": "gdpr-33-10",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.098
+    },
+    {
+      "id": "gdpr-33-11",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.089
+    },
+    {
+      "id": "gdpr-33-12",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.963
+    },
+    {
+      "id": "gdpr-33-13",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.109
+    },
+    {
+      "id": "gdpr-35-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.751
+    },
+    {
+      "id": "gdpr-35-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.977
+    },
+    {
+      "id": "gdpr-35-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.96
+    },
+    {
+      "id": "gdpr-35-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.795
+    },
+    {
+      "id": "gdpr-35-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.801
+    },
+    {
+      "id": "gdpr-35-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.754
+    },
+    {
+      "id": "gdpr-35-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.855
+    },
+    {
+      "id": "gdpr-35-7",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.807
+    },
+    {
+      "id": "gdpr-37-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.953
+    },
+    {
+      "id": "gdpr-37-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.123
+    },
+    {
+      "id": "gdpr-37-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.802
+    },
+    {
+      "id": "gdpr-37-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.878
+    },
+    {
+      "id": "gdpr-37-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.276
+    },
+    {
+      "id": "gdpr-37-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.433
+    },
+    {
+      "id": "gdpr-37-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.884
+    },
+    {
+      "id": "gdpr-37-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.007
+    },
+    {
+      "id": "gdpr-37-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.009
+    },
+    {
+      "id": "gdpr-37-9",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.112
+    },
+    {
+      "id": "gdpr-37-10",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.397
+    },
+    {
+      "id": "gdpr-37-11",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.863
+    },
+    {
+      "id": "gdpr-37-12",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.978
+    },
+    {
+      "id": "gdpr-37-13",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.784
+    },
+    {
+      "id": "gdpr-37-14",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.836
+    },
+    {
+      "id": "gdpr-37-15",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.986
+    },
+    {
+      "id": "gdpr-37-16",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.804
+    },
+    {
+      "id": "gdpr-40-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.908
+    },
+    {
+      "id": "gdpr-40-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.746
+    },
+    {
+      "id": "gdpr-40-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.797
+    },
+    {
+      "id": "gdpr-40-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.526
+    },
+    {
+      "id": "gdpr-40-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.803
+    },
+    {
+      "id": "gdpr-40-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.823
+    },
+    {
+      "id": "gdpr-40-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.847
+    },
+    {
+      "id": "gdpr-40-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.8
+    },
+    {
+      "id": "gdpr-40-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.837
+    },
+    {
+      "id": "gdpr-40-9",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.86
+    },
+    {
+      "id": "gdpr-40-10",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.821
+    },
+    {
+      "id": "gdpr-40-11",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.827
+    },
+    {
+      "id": "gdpr-40-12",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.023
+    },
+    {
+      "id": "gdpr-40-13",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.615
+    },
+    {
+      "id": "gdpr-40-14",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.845
+    },
+    {
+      "id": "gdpr-40-15",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.813
+    },
+    {
+      "id": "gdpr-40-16",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.836
+    },
+    {
+      "id": "gdpr-40-17",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.738
+    },
+    {
+      "id": "gdpr-40-18",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.836
+    },
+    {
+      "id": "gdpr-44-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.82
+    },
+    {
+      "id": "gdpr-44-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.873
+    },
+    {
+      "id": "gdpr-44-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.777
+    },
+    {
+      "id": "gdpr-44-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.926
+    },
+    {
+      "id": "gdpr-44-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.776
+    },
+    {
+      "id": "gdpr-44-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.799
+    },
+    {
+      "id": "gdpr-44-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.919
+    },
+    {
+      "id": "gdpr-44-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.989
+    },
+    {
+      "id": "gdpr-45-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.799
+    },
+    {
+      "id": "gdpr-45-1",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.665
+    },
+    {
+      "id": "gdpr-45-2",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.701
+    },
+    {
+      "id": "gdpr-45-3",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.736
+    },
+    {
+      "id": "gdpr-45-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.815
+    },
+    {
+      "id": "gdpr-45-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.96
+    },
+    {
+      "id": "gdpr-45-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.899
+    },
+    {
+      "id": "gdpr-45-7",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.914
+    },
+    {
+      "id": "gdpr-45-8",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.767
+    },
+    {
+      "id": "gdpr-47-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.71
+    },
+    {
+      "id": "gdpr-47-1",
+      "label": "Contradiction",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.919
+    },
+    {
+      "id": "gdpr-47-2",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.906
+    },
+    {
+      "id": "gdpr-47-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.921
+    },
+    {
+      "id": "gdpr-47-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.823
+    },
+    {
+      "id": "gdpr-47-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.129
+    },
+    {
+      "id": "gdpr-47-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.967
+    },
+    {
+      "id": "gdpr-51-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.123
+    },
+    {
+      "id": "gdpr-51-1",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.002
+    },
+    {
+      "id": "gdpr-51-2",
+      "label": "Contradiction",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.045
+    },
+    {
+      "id": "gdpr-51-3",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.781
+    },
+    {
+      "id": "gdpr-51-4",
+      "label": "Contradiction",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.866
+    },
+    {
+      "id": "gdpr-51-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.559
+    },
+    {
+      "id": "gdpr-51-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.872
+    },
+    {
+      "id": "gdpr-51-7",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.057
+    },
+    {
+      "id": "gdpr-51-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.812
+    },
+    {
+      "id": "gdpr-51-9",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.809
+    },
+    {
+      "id": "gdpr-51-10",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.337
+    },
+    {
+      "id": "gdpr-53-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.921
+    },
+    {
+      "id": "gdpr-53-1",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.786
+    },
+    {
+      "id": "gdpr-53-2",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.897
+    },
+    {
+      "id": "gdpr-53-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.876
+    },
+    {
+      "id": "gdpr-53-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.85
+    },
+    {
+      "id": "gdpr-53-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.903
+    },
+    {
+      "id": "gdpr-53-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.934
+    },
+    {
+      "id": "gdpr-53-7",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.771
+    },
+    {
+      "id": "gdpr-54-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.397
+    },
+    {
+      "id": "gdpr-54-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.2
+    },
+    {
+      "id": "gdpr-54-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.987
+    },
+    {
+      "id": "gdpr-54-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.013
+    },
+    {
+      "id": "gdpr-54-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.798
+    },
+    {
+      "id": "gdpr-54-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.799
+    },
+    {
+      "id": "gdpr-54-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.84
+    },
+    {
+      "id": "gdpr-54-7",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.007
+    },
+    {
+      "id": "gdpr-54-8",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.814
+    },
+    {
+      "id": "gdpr-54-9",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.885
+    },
+    {
+      "id": "gdpr-59-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.994
+    },
+    {
+      "id": "gdpr-59-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.993
+    },
+    {
+      "id": "gdpr-59-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.096
+    },
+    {
+      "id": "gdpr-61-0",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.841
+    },
+    {
+      "id": "gdpr-61-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.921
+    },
+    {
+      "id": "gdpr-61-2",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.886
+    },
+    {
+      "id": "gdpr-61-3",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.884
+    },
+    {
+      "id": "gdpr-61-4",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.924
+    },
+    {
+      "id": "gdpr-61-5",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.56
+    },
+    {
+      "id": "gdpr-61-6",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.046
+    },
+    {
+      "id": "gdpr-61-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.974
+    },
+    {
+      "id": "gdpr-61-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.979
+    },
+    {
+      "id": "gdpr-64-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.989
+    },
+    {
+      "id": "gdpr-64-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.836
+    },
+    {
+      "id": "gdpr-64-2",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.861
+    },
+    {
+      "id": "gdpr-64-3",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.203
+    },
+    {
+      "id": "gdpr-64-4",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.034
+    },
+    {
+      "id": "gdpr-64-5",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 2.317
+    },
+    {
+      "id": "gdpr-64-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.18
+    },
+    {
+      "id": "gdpr-64-7",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.115
+    },
+    {
+      "id": "gdpr-64-8",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.931
+    },
+    {
+      "id": "gdpr-64-9",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.198
+    },
+    {
+      "id": "gdpr-64-10",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.103
+    },
+    {
+      "id": "gdpr-68-0",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.923
+    },
+    {
+      "id": "gdpr-68-1",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.214
+    },
+    {
+      "id": "gdpr-68-2",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 1.038
+    },
+    {
+      "id": "gdpr-68-3",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.926
+    },
+    {
+      "id": "gdpr-68-4",
+      "label": "Contradiction",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.981
+    },
+    {
+      "id": "gdpr-68-5",
+      "label": "Contradiction",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.749
+    },
+    {
+      "id": "gdpr-68-6",
+      "label": "Neutral",
+      "supported": false,
+      "verdict": "supported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.826
+    },
+    {
+      "id": "gdpr-68-7",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.952
+    },
+    {
+      "id": "gdpr-68-8",
+      "label": "Entailment",
+      "supported": true,
+      "verdict": "unsupported",
+      "error": null,
+      "provider_error": false,
+      "latency_s": 0.841
+    }
+  ]
+}
