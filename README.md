@@ -1,50 +1,150 @@
 # Pramana
 
-*Pramāṇa*, Sanskrit for a valid means of knowledge: an answer is only as good as the source that proves it.
+*Pramāṇa* is a Sanskrit word for a reliable way of knowing something. That idea guides this project: an answer should come with a source that lets you check it.
 
-Question answering over a collection of legal documents, contracts, merger agreements, NDAs,
-privacy policies and statutes, with **cited, verified answers**. Simple questions take a cheap retrieval path; comparisons and
-multi-part questions go to a **tool-calling research agent**. Every answer cites its sources, is
-checked against them, and says so when it can't be verified.
+Pramana is a question-answering tool for legal documents. It can search contracts, merger agreements, non-disclosure agreements (NDAs), privacy policies and statutes, then answer questions with references to the passages it used.
 
-In the UI each answer shows the agent's live timeline, which path it took and why, each tool call
-(`search_corpus(...) → 5 results`, `finish(c1, c3)`), and the verification verdict, followed by the
-streamed answer with clickable `[n]` citations that open the source passage.
+The aim is not just to produce an answer. It is to show where the answer came from and make it clear when the available documents do not support a conclusion.
+
+## What the project does
+
+You can ask a question about a document collection in ordinary language. Pramana chooses how to handle it:
+
+- For a straightforward question, it searches the relevant documents and prepares an answer from the passages it finds.
+- For a question that compares documents or has several parts, it can use a research agent. The agent searches the collection, opens relevant provisions and passages, and combines the evidence before answering.
+
+The answer includes numbered citations such as `[1]` and `[2]`. In the web interface, selecting a citation opens the passage it refers to. You can also see the steps the system took, including which route it chose, the tools it called, and whether its checks accepted the answer.
+
+If the sources do not support an answer, Pramana is designed to say that it could not verify the point instead of presenting an unsupported statement as fact.
+
+## How an answer is produced
+
+The process can be understood in five steps:
+
+1. **Understand the question.** The router checks what kind of question was asked and whether it names a particular document.
+2. **Find relevant passages.** The search system looks for matching material using both meaning-based search and keyword search. It can search within a named document or across the collection.
+3. **Use the research agent when needed.** Questions that need several searches or comparisons can be handled by an agent that calls the available search and reading tools. The agent has limits on the number of steps, model calls, tokens and time it can use.
+4. **Prepare an answer with citations.** The answer is written using the passages found during the search. Each citation points back to a retrieved passage.
+5. **Check the answer.** The system checks whether the citations refer to retrieved material and runs a second check for whether the answer is supported by that material. It can retry once. If the answer still cannot be checked, it reports that it could not verify it.
+
+These checks reduce the chance of an unsupported answer, but they do not guarantee that every answer is legally correct. The evaluation results and known limitations below show where the system still needs work.
+
+## See what happened during a search
+
+The web interface shows the work behind an answer as it happens. It displays the route selected by the system, the tools called and the number of results returned. It then streams the answer and shows its citations. Selecting a citation opens the source passage.
+
+This is useful when reviewing an answer because you do not have to treat the model's response as a black box. You can inspect the material it relied on and see whether the reasoning appears to follow from the documents.
 
 ## Quickstart
 
+You need Python 3.11 or later and `uv` installed.
+
 ```bash
-uv sync                       # Python 3.11+, installs everything
-uv run legal-rag ingest       # index data/corpus (downloads the embedding model once)
-uv run legal-rag serve        # http://127.0.0.1:8080
+uv sync                       # Install the project dependencies
+uv run legal-rag ingest       # Index the sample documents
+uv run legal-rag serve        # Start the web app at http://127.0.0.1:8080
 ```
 
-That runs with **no credentials**: answers come from a clearly labelled mock LLM. For real
-answers put `GROQ_API_KEY=...` in `.env` (see `.env.example`). Terminal chat: `uv run legal-rag chat`.
+The first indexing run downloads the embedding model. The commands above work without an API key. In that mode, Pramana uses a clearly labelled mock language model, so you can try the application flow without connecting to an external model provider. The mock is for testing the application, not for producing real answers.
 
-Docker: `docker compose up --build` (indexes on start, data in a volume). Deploying: [deploy/DEPLOY.md](deploy/DEPLOY.md).
+To use a real language model, add a provider API key to `.env`. For example, add `GROQ_API_KEY=...`. See `.env.example` for the expected format and the Configuration section below for the available providers.
 
-## What's inside
+You can also use the command-line chat interface:
 
-- **Hybrid router**: deterministic rules first, LLM planner only when needed ([ADR 0001](docs/adr/0001-hybrid-router.md))
-- **Research agent**: native tool calling: `search_corpus`, `lookup_provision`, `read_chunk`, optional `web_search`, `finish(evidence)`; bounded steps, deduplicated calls, tool output treated as untrusted
-- **Grounded answers**: `[n]` citations to retrieved chunks; deterministic citation check + LLM grounding check, one retry, then an explicit "couldn't verify"
-- **Budgets**: per-request caps on LLM calls, tokens and wall time; every run terminates
-- **Retrieval**: document-type routing, resolution of the document a question names, dense + full-corpus BM25 (SQLite FTS5) fused by RRF, within that document and globally; every chunk stored with its exact character span; versioned indexes with a quality-gated promote
-- **API**: FastAPI, SSE streaming, API-key auth, rate limiting, request IDs, security headers, session memory scoped per caller
-- **UI**: live agent timeline, streamed answers, clickable citations (no build step)
-- **Observability**: JSON logs with request IDs, per-node timings, Prometheus `/metrics` (tokens by provider and model), optional Langfuse traces (per question, LLM call and user; no prompt text by default)
-- **Evaluation**: provenance-checked datasets, retrieval + end-to-end metrics, CI quality gate ([docs/EVAL.md](docs/EVAL.md))
+```bash
+uv run legal-rag chat
+```
 
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+To run the application with Docker:
 
-**Real-data engagement** (814 documents, 7,189 human-annotated questions): [discovery](docs/engagement/01-discovery.md)
-· [architecture review](docs/engagement/02-architecture-review.md) · [baseline](docs/engagement/03-baseline.md)
-· [improvements](docs/engagement/04-improvements.md) · [hand-over](docs/engagement/05-handover.md).
+```bash
+docker compose up --build
+```
 
-## Results
+Docker indexes the documents when the container starts and stores the data in a volume. Deployment instructions are in [deploy/DEPLOY.md](deploy/DEPLOY.md).
 
-Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if this block is edited by hand.
+## Main parts of the project
+
+### Question routing
+
+A rules-based router handles questions when the route is clear. An LLM planner is used when the question needs a more involved plan. This avoids sending every simple question through the more expensive agent path.
+
+The design is documented in [ADR 0001: Hybrid Router](docs/adr/0001-hybrid-router.md).
+
+### Document search
+
+The search system uses two approaches:
+
+- **Meaning-based search (dense retrieval):** finds passages that are related to the question even when they do not use exactly the same words.
+- **Keyword search (BM25):** finds passages that contain important terms from the question. This implementation uses SQLite FTS5.
+
+The results are combined using Reciprocal Rank Fusion (RRF). Pramana can search across the full collection or give priority to a document named in the question. Each indexed passage also stores its exact character positions in the original document, so the system can point back to the source text.
+
+Indexes are versioned. A new index must pass a quality check before it is promoted for use.
+
+### Research agent
+
+For questions that need more than a single search, the agent can use these tools:
+
+- `search_corpus` searches the document collection.
+- `lookup_provision` looks up a legal provision.
+- `read_chunk` reads a retrieved passage.
+- `web_search` can search public web pages when enabled. It is disabled by default.
+- `finish(evidence)` returns the evidence selected for the answer.
+
+The agent has a fixed step limit. It avoids repeating the same tool calls, and it treats tool results as information to be checked rather than as instructions to follow.
+
+### Answer checks and usage limits
+
+Citations are checked against the passages retrieved for the question. The system also uses a language-model check to assess whether the answer is supported by those passages. It allows one retry before returning an unverified result.
+
+Each request has limits on agent steps, model calls, token use and execution time. These limits help prevent a single question from running indefinitely or using an uncontrolled amount of resources.
+
+### API and web interface
+
+The API uses FastAPI and supports streaming responses through Server-Sent Events (SSE). It also includes optional API-key authentication, rate limiting, request IDs and security headers. Conversation memory is kept separate for each caller.
+
+The web interface streams answers, shows the agent's activity and makes citations clickable. It does not require a separate frontend build step.
+
+### Logs and monitoring
+
+The application writes structured JSON logs with request IDs and records the time spent in individual processing steps. It exposes a Prometheus `/metrics` endpoint, including token counts by model provider and model.
+
+Langfuse and LangSmith tracing can also be enabled. Prompt and input/output text are not captured by default. They are captured only when the relevant setting is enabled.
+
+### Evaluation
+
+The project includes checks for both document search and complete question answering. The evaluation datasets include source references, so the results can be checked against the documents used to create them. A quality gate can be run locally and in CI.
+
+More details are available in [docs/EVAL.md](docs/EVAL.md).
+
+## Architecture and project notes
+
+The overall design is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+The project has also been assessed against a real legal document collection containing 814 documents and 7,189 questions annotated by people. The work is documented in the following reports:
+
+- [Discovery](docs/engagement/01-discovery.md)
+- [Architecture review](docs/engagement/02-architecture-review.md)
+- [Baseline results](docs/engagement/03-baseline.md)
+- [Improvements](docs/engagement/04-improvements.md)
+- [Hand-over and release checks](docs/engagement/05-handover.md)
+
+## Evaluation results
+
+The tables below contain the recorded evaluation runs. They cover document retrieval, statute retrieval, complete question answering, and experiments with chunk sizes and search settings.
+
+A few terms will help when reading the tables:
+
+- **Hit@k:** how often a relevant document or passage appears within the first `k` search results.
+- **Recall@k:** how much of the reference answer text was found within the first `k` results. Higher recall means more of the expected source material was retrieved.
+- **Precision@k:** how much of the retrieved text was actually part of the reference answer. Higher precision means less unrelated text was returned.
+- **MRR:** a score that rewards a search system when the first relevant result appears near the top of the list.
+- **p50 / p95 latency:** the median response time and the time within which 95% of requests finished.
+- **Evidence document hit:** whether the passages used for an answer came from the document the question was about.
+- **Claim support:** the share of answer sentences accepted by the answer verifier. This is a verifier score, not a measure of legal correctness.
+
+The report is generated from the files in `evals/results/` by `python -m evals.report`. The result block is maintained by the evaluation process, and CI fails if it is edited manually. Run identifiers point to the corresponding result files, which record the Git commit, dataset hash and evaluation settings.
 
 <!-- results:start -->
 **Real knowledge base: LegalBench-RAG retrieval** (814 documents: contracts, merger agreements, NDAs, privacy policies + IPC sections; human-annotated answer spans; stratified sample, every source weighted equally. *doc hit* = a top-k chunk is from the document the question names; *recall/precision* = share of gold characters retrieved / share of retrieved characters that are gold)
@@ -164,74 +264,93 @@ Generated from `evals/results/*.json` by `python -m evals.report`; CI fails if t
 Each row links to a file in `evals/results/` with the git SHA, dataset hash and full settings.
 <!-- results:end -->
 
-**Read these numbers with their limits:** the dataset is 44 *deterministically derived* items
-(section lookups and case→provisions facts). It says nothing about reasoning or comparison
-quality, that needs human-annotated questions (`python -m evals.annotate`).
-The current agent's end-to-end runs are on the real knowledge base (tables above); the release
-gate that uses them is in [docs/engagement/05-handover.md](docs/engagement/05-handover.md).
+## What the results tell us
+
+The results show that the search method matters. On the LegalBench-RAG document sample, the scoped retriever found the document named in the question much more often than the dense and hybrid baselines. In the later runs, it reached 93% document hit at 1 result and 94% at 8 results. It also reached 90% recall at 64 results. Search was slower, however, and precision at 8 results remained low. In practical terms, the system is finding the right document more often, but it can still return more text than is needed.
+
+Finding a statute from case facts is a much harder problem for the current system. The IL-TUR results remain weak. The known limitations section gives the current comparison: the system retrieves only a small share of the sections cited by the court, and a simple most-cited-sections baseline performs better on that test. This is an area that needs further work, not a result that should be presented as solved.
+
+The end-to-end ContractNLI results also show that answer generation is not yet reliable enough to be treated as authoritative. In the reported runs, the model's Yes/No answer matched the human label in 69% to 74% of cases. The claim-support score is higher, but it comes from an automated verifier and should not be confused with answer accuracy. The verifier can still accept unsupported claims.
+
+The smaller synthetic demo corpus is useful for development and CI. Its results help compare settings during implementation, but they should not be used as proof that the system performs equally well on a larger or different legal collection.
+
+The 44-item derived evaluation set is made from predictable lookups and case-to-provision facts. It does not measure how well the system reasons over complex questions or compares documents. Those tasks need human-annotated questions. The project includes `python -m evals.annotate` for that work. The current agent's end-to-end results on the real knowledge base are included in the tables, and the release gate is described in [docs/engagement/05-handover.md](docs/engagement/05-handover.md).
 
 ## Development
+
+Install the development dependencies and pre-commit hooks:
 
 ```bash
 uv sync --all-extras
 uv run pre-commit install
-uv run ruff check . && uv run mypy && uv run pytest      # all offline
-uv run pytest -m network                                 # real embedding models
-uv run python -m evals.run --mode retrieval && uv run python -m evals.gate evals/results/<file>.json
+```
+
+Run the local checks:
+
+```bash
+uv run ruff check . && uv run mypy && uv run pytest
+```
+
+These checks run offline. To run tests that use real embedding models, use:
+
+```bash
+uv run pytest -m network
+```
+
+To run the retrieval evaluation and check a result against the quality gate:
+
+```bash
+uv run python -m evals.run --mode retrieval
+uv run python -m evals.gate evals/results/<file>.json
 ```
 
 ## Configuration
 
-All settings are environment variables (or `.env`), typed and validated in
-[`src/legal_rag/settings.py`](src/legal_rag/settings.py). The most important:
+Settings are read from environment variables or a `.env` file. They are typed and checked in [`src/legal_rag/settings.py`](src/legal_rag/settings.py).
 
-| variable | default | |
+| Setting | Default | What it controls |
 |---|---|---|
-| `GROQ_API_KEY` | – | real LLM; without it the mock is used |
-| `GROQ_MODEL` | `qwen/qwen3.8-27b` | must support tool calling |
-| `LLM_PROVIDER` | `auto` | `groq`, `cerebras`, `gemini`, `mistral`, `openai`, `local` or `mock`; each takes `<NAME>_API_KEY` + `<NAME>_MODEL` (Gemini: `GOOGLE_API_KEY`) |
-| `EMBEDDING_MODEL` | see settings | changing it: `legal-rag index build`, `eval`, `promote` ([DEPLOY.md](deploy/DEPLOY.md)) |
-| `AUTH_MODE` / `API_KEYS` | `none` / – | set `api_key` for any public deployment |
-| `MAX_AGENT_STEPS`, `RUN_MAX_LLM_CALLS`, `RUN_MAX_TOKENS`, `RUN_TIMEOUT_S` | 6, 24, 60000, 90 | per-question cost and latency bounds, enforced in the app |
-| `LLM_FALLBACK_PROVIDERS` | – | e.g. `cerebras,gemini`: tried in order when the main provider fails |
-| `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | – | traces, tokens and cost per call and per user (Langfuse Cloud or self-hosted); no prompt text unless `LANGFUSE_CAPTURE_IO=true` |
-| `LANGSMITH_API_KEY` / `LANGSMITH_PROJECT` | – | the same traces in LangSmith, plus LangGraph's node runs; text only if `LANGSMITH_CAPTURE_IO=true`. Eval runs: `python -m evals.publish` |
-| `WEB_SEARCH_ENABLED` | `false` | lets the agent fetch public web pages (off by default: AGENTS.md §6) |
+| `GROQ_API_KEY` | Not set | Connects to a real model through Groq. Without a provider key, the mock model is used. |
+| `GROQ_MODEL` | `qwen/qwen3.8-27b` | The Groq model. It must support tool calling. |
+| `LLM_PROVIDER` | `auto` | Selects `groq`, `cerebras`, `gemini`, `mistral`, `openai`, `local` or `mock`. Each provider uses its own `<NAME>_API_KEY` and `<NAME>_MODEL` settings. Gemini uses `GOOGLE_API_KEY`. |
+| `EMBEDDING_MODEL` | See settings file | Selects the model used to turn text into vectors for meaning-based search. After changing it, rebuild, evaluate and promote the index as described in [deploy/DEPLOY.md](deploy/DEPLOY.md). |
+| `AUTH_MODE` / `API_KEYS` | `none` / Not set | Controls API-key authentication. Set `AUTH_MODE=api_key` and configure keys before making a public deployment. |
+| `MAX_AGENT_STEPS`, `RUN_MAX_LLM_CALLS`, `RUN_MAX_TOKENS`, `RUN_TIMEOUT_S` | `6`, `24`, `60000`, `90` | Limits the number of agent steps, model calls, tokens and seconds allowed for one question. The application enforces these limits. |
+| `LLM_FALLBACK_PROVIDERS` | Not set | Lists backup providers to try when the main provider fails. For example, `cerebras,gemini`. |
+| `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Not set | Enables Langfuse tracing for questions, model calls, token use and cost. Can be used with Langfuse Cloud or a self-hosted instance. Prompt text is not captured unless `LANGFUSE_CAPTURE_IO=true`. |
+| `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | Not set | Enables LangSmith tracing, including LangGraph node runs. Text is captured only when `LANGSMITH_CAPTURE_IO=true`. Publish evaluation runs with `python -m evals.publish`. |
+| `WEB_SEARCH_ENABLED` | `false` | Allows the agent to retrieve public web pages. It is off by default, as described in `AGENTS.md` section 6. |
 
 ## Known limitations
 
-- Finding the statute that applies to a set of facts does not work yet. On IL-TUR, retrieval
-  finds 6% of the cited sections in its top 10, while simply guessing the most-cited sections finds
-  40% (see the statute retrieval table above).
-- Answers are right on 69% of ContractNLI yes/no questions (human labels, gpt-5.4-mini, table
-  above), and the system leans to "yes" when the contract says no. The answer verifier, measured
-  against a legal expert's labels, lets about one unsupported claim in five through
-  (`evals/results/verifier/`). On IL-TUR the system names 24% of the sections the court cited.
-- One instance only: rate limits, the ingest queue, Chroma and conversation memory live in one
-  process.
-- The configured LLMs (Groq, with Gemini as fallback) are free tiers. They rate-limit under load,
-  and no provider here has a service-level agreement.
-- Citation precision is low by design: chunks are about 1,500 characters and the answering passage
-  is usually about 300.
-- The demo corpus in `data/corpus/` is synthetic, and some of its case headings don't match their
-  text. It exists for the quick start and CI, not for judging quality.
-- Answers are research aids, not legal advice.
+Pramana is a working research project. The current evaluation results show several areas that still need attention:
 
-## Licence and data
+- **Finding the right statute from case facts is not reliable yet.** On IL-TUR, retrieval finds 6% of the sections cited by the court in its top 10 results. The most-cited-sections baseline reaches 40% on the same comparison.
+- **Contract questions are not consistently answered correctly.** In the reported ContractNLI test, the model matched the human Yes/No label in 69% of cases. It also tends to answer "yes" when the contract says "no".
+- **The answer verifier is not a guarantee.** When checked against legal expert labels, it allows about one unsupported claim in five to pass. The verifier results are available in `evals/results/verifier/`.
+- **Statute identification remains weak.** On IL-TUR, the system names 24% of the sections cited by the court.
+- **The application currently runs as a single instance.** Rate limits, the document-ingestion queue, Chroma and conversation memory live in one process. This setup is not designed for multi-instance scaling.
+- **The configured model services use free tiers.** Groq is the main provider, with Gemini configured as a fallback. These services can limit requests under load, and the project does not have a service-level agreement with them.
+- **Citations may point to more text than is needed.** A retrieved chunk is about 1,500 characters, while the passage needed to support an answer is often about 300 characters. This affects citation precision.
+- **The sample corpus is synthetic.** The files in `data/corpus/` are for trying the application and running CI. Some case headings do not match their text, so this corpus should not be used to judge answer quality.
+- **This tool does not provide legal advice.** Its answers are intended to help with research and document review. Important conclusions need to be checked against the original documents and, where appropriate, by a qualified legal professional.
 
-The code is licensed under the [Apache License 2.0](LICENSE).
+## Licence and datasets
 
-The datasets are not included. The scripts in `evals/external/` download them from their
-publishers, and only the ids of the items used are committed. Each keeps its own licence:
+The source code is released under the [Apache License 2.0](LICENSE).
 
-| data | licence |
+The evaluation datasets are not stored in this repository. Scripts in `evals/external/` download the datasets from their publishers. The repository keeps the identifiers of the items used in the evaluations, rather than redistributing the datasets. Each dataset has its own terms:
+
+| Dataset or source | Licence or terms |
 |---|---|
 | LegalBench-RAG (CUAD, MAUD, ContractNLI) | CC BY 4.0 |
-| LegalBench-RAG (PrivacyQA) | the PrivacyQA release terms |
+| LegalBench-RAG (PrivacyQA) | PrivacyQA release terms |
 | ACORD | CC BY 4.0 |
-| IL-TUR | CC BY-NC-SA 4.0, non-commercial |
-| BNS, BNSS and BSA texts | Government of India publications, downloaded by hand from India Code and the Gazette |
+| IL-TUR | CC BY-NC-SA 4.0, non-commercial use |
+| BNS, BNSS and BSA texts | Government of India publications, downloaded from India Code and the Gazette |
 
-The statute classifier (`data/models/statute_classifier.joblib`) is trained on IL-TUR, so it
-inherits IL-TUR's non-commercial licence. It is not committed; build it with
-`python -m evals.external.iltur_lsi --train-classifier`.
+The statute classifier at `data/models/statute_classifier.joblib` is trained on IL-TUR data, so it is subject to IL-TUR's non-commercial licence. The trained model is not included in the repository. To build it, run:
+
+```bash
+python -m evals.external.iltur_lsi --train-classifier
+```
